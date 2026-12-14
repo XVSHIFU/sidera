@@ -1,6 +1,7 @@
 import {standalone} from './mode.js';
-import {installReader,intro} from './reader.js';
-import {fetchStars,loginName,validRepo} from './github.js';
+import {installReader,intro} from './reader.js?v=7';
+import {installQuota} from './quota.js';
+import {fetchStars,loginName,validRepo} from './github.js?v=7';
 import {skyRegions,distance,constellation} from './celestial.js';
 import {installBook} from './recap.js';
 import {activate,getLists,mergeLists} from './collections.js';
@@ -30,6 +31,7 @@ function dataFor(login){
   }
 }
 setupIcons();
+const showQuota=installQuota();
 let account=profiles[0],atlas,filtered,activePop='',tag=-1,detail=null,fromList=false,queue=[],tour=false,timer,toastTimer,job,searchSet=[],cursor=0;
 const music=new Music();
 const sky=new Sky(r=>choose(r),type=>{
@@ -57,10 +59,12 @@ function leaveSky(){
 regions.forEach((btn,i)=>btn.onclick=()=>earth(i));
 $('earthBtn').onclick=()=>earth();
 sky.onLaunch=trip=>{music.transit(trip.ms,trip.far);$('planetName').hidden=true};
+let readOnArrival=null;
 sky.onArrive=n=>{
   if(!detail||detail!==n)return;
   music.hush();music.ring(n.index);
-  const el=$('planetName');el.replaceChildren(text('b',n.name),document.createTextNode(n.body[0]+' · '+n.astro.name));el.hidden=false
+  const el=$('planetName');el.replaceChildren(text('b',n.name),document.createTextNode(n.body[0]+' · '+n.astro.name));el.hidden=false;
+  if(readOnArrival===n){readOnArrival=null;reader.open()}
 };
 $('skipTrip').onclick=()=>sky.land(true);
 for(const key of ['motion','lines','labels','spectral']){
@@ -88,6 +92,7 @@ function pop(id){
   sky.keys.clear();
   if(historyIndex>=0)resume(false);
   if(id==='filters')makeGroups();
+  if(id==='settings')showQuota();
   if(id==='accounts')profileList();
   activePop=id;$(id).hidden=false;$(relations[id]).setAttribute('aria-expanded','true');
   if(id==='searchPop'){$('find').classList.add('expanded');results()}
@@ -106,6 +111,7 @@ function nav(name){
 }
 function closePanel(reset=true){
   endHistory();
+  readOnArrival=null;
   const was=!!detail,backToSky=was&&returnToSky&&reset;
   if(standalone&&was&&new URLSearchParams(location.search).has('repo'))history.replaceState(null,'',setURL(null));
   returnToSky=false;leaveSky();sky.land();sky.keys.clear();music.hush();$('planetName').hidden=true;
@@ -146,7 +152,7 @@ document.addEventListener('fullscreenchange',()=>{
 });
 const welcome=$('welcome'),startStatus=$('beginStatus');
 const gate=()=>welcome.open;
-let current,jobLogin='',pendingProject=null;
+let current,jobLogin='',pendingProject=null,requestReader=false;
 const stamp=ts=>dateString(ts)+' '+new Date(ts).toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit'});
 function showStamp(state){
   const mode=standalone||state.byLanguage?'按仓库主要语言分组':state.groupStamp?'分组 '+stamp(state.groupStamp):'沿用已知分组';
@@ -156,15 +162,16 @@ function showStamp(state){
   $('unfinished').hidden=$('resumePage').hidden=!state.page;
   $('refresh').firstElementChild.nextElementSibling.textContent=state.page?'从头刷新':'刷新公开收藏';
 }
-function setURL(n){
+function setURL(n,reading=false){
   const u=new URL(location.href);
   u.search='';u.hash='';
   if(!gate())u.searchParams.set('user',account);
   if(n)u.searchParams.set('repo',n.id);
+  if(n&&reading)u.searchParams.set('view','reader');
   return u.href;
 }
 async function share(n){
-  const url=setURL(n),button=n?$('shareProject'):$('shareMap');
+  const url=setURL(n,true),button=n?$('shareProject'):$('shareMap');
   try{
     await navigator.clipboard.writeText(url);
     if(n){button.innerHTML=icon('check');setTimeout(()=>button.innerHTML=icon('link'),1900)}
@@ -177,7 +184,12 @@ async function share(n){
 function followLink(){
   if(!pendingProject)return;
   const n=atlas.nodes.find(n=>n.id.toLowerCase()===pendingProject.toLowerCase());
-  if(n){pendingProject=null;choose(n);history.replaceState(null,'',setURL(n))}
+  if(n){
+    pendingProject=null;
+    readOnArrival=requestReader?n:null;requestReader=false;
+    history.replaceState(null,'',setURL(n));
+    choose(n);
+  }
   else if(!current.page){pendingProject=null;toast('这颗星已不在该账号的公开收藏中。')}
 }
 function useProfile(login,state){
@@ -280,8 +292,8 @@ async function sync(input,auto=false,resuming=false,force=false){
   if(job&&jobLogin===known&&!resuming&&!auto&&!gate()&&!force&&activePop!=='accounts')return;
   abortJob();
   const old=dataFor(known);
-  if(!auto&&standalone&&!resuming&&!force&&old&&!old.demo&&Date.now()-old.stamp<wait){
-    useProfile(known,old);toast('已载入上次的星图 · 可在账号菜单刷新');return
+  if(!auto&&standalone&&!resuming&&!force&&old&&!old.demo&&(!navigator.onLine||Date.now()-old.stamp<wait)){
+    useProfile(known,old);toast(navigator.onLine?'已载入上次的星图 · 可在账号菜单刷新':'离线浏览 · 已载入上次的星图');return
   }
   const ctl=job=new AbortController();jobLogin=known;lastAttempt=Date.now();
   status.textContent='正在读取 '+known+' 的公开收藏…';busy(true);
@@ -325,7 +337,7 @@ async function sync(input,auto=false,resuming=false,force=false){
   }
 }
 function trySync(){
-  if(document.hidden||job||gate()||!$('syncAuto').checked)return;
+  if(!navigator.onLine||document.hidden||job||gate()||!$('syncAuto').checked)return;
   if(staged&&canUpdate()){
     if(account===staged.login)fresh(account,staged.state,true);
     staged=null;
@@ -336,14 +348,14 @@ $('syncAuto').checked=read('auto',!standalone);
 $('syncAuto').onchange=()=>{save('auto',$('syncAuto').checked);if($('syncAuto').checked){lastAttempt=0;trySync()}};
 setInterval(trySync,10000);
 document.addEventListener('visibilitychange',trySync);
-$('lookup').onsubmit=e=>{e.preventDefault();pendingProject=null;sync($('login').value)};
+$('lookup').onsubmit=e=>{e.preventDefault();requestReader=false;pendingProject=null;sync($('login').value)};
 $('refresh').onclick=()=>sync(account,false,false,true);
 $('resumePage').onclick=$('unfinished').onclick=()=>sync(account,false,true);
 $('startPage').onclick=begin;
 $('shareMap').onclick=()=>share(null);
 $('shareMap').hidden=$('startPage').hidden=!standalone;
-$('begin').onsubmit=e=>{e.preventDefault();pendingProject=null;sync($('username').value)};
-$('sampleMap').onclick=()=>{pendingProject=null;sync('XVSHIFU')};
+$('begin').onsubmit=e=>{e.preventDefault();requestReader=false;pendingProject=null;sync($('username').value)};
+$('sampleMap').onclick=()=>{requestReader=false;pendingProject=null;sync('XVSHIFU')};
 $('abortMap').onclick=()=>{abortJob();startStatus.textContent='已取消加载。'};
 welcome.addEventListener('cancel',e=>{e.preventDefault();if(job)$('abortMap').click()});
 function makeGroups(){
@@ -458,6 +470,7 @@ $('groupSelect').onchange=()=>filterBy(Number($('groupSelect').value));
 $('back').onclick=()=>listView(true);
 function choose(n,viaList=false,items=null,autoplay=false){
   if(!n)return;
+  if(readOnArrival!==n)readOnArrival=null;
   if(sky.earth){returnToSky=true;leaveSky()}
   endHistory();closePop();play(false);
   if(!member(n,tag))filterBy(-1,0);
@@ -657,12 +670,24 @@ setInterval(()=>{
 },2000);
 $('renderer').textContent=sky.engine.active?'WebGL · 三维星空':'兼容渲染 · 三维星空';
 
-const reader=installReader({sky,select:n=>choose(n),pause:()=>{closePop();play(false)},get:()=>detail,share:standalone?share:null,signal:()=>music.ring(3)});
+const reader=installReader({sky,select:n=>choose(n),pause:()=>{closePop();play(false)},get:()=>detail,share:standalone?share:null,
+  signal:()=>{
+    music.ring(3);
+    if(standalone&&detail)history.replaceState(null,'',setURL(detail,true));
+  },
+  onClose:()=>{if(standalone)history.replaceState(null,'',setURL(detail))}
+});
 if(standalone){
+  // The public version can reopen offline. The owner-only site must always check access.
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('./offline-sw.js')
+    .then(()=>navigator.serviceWorker.ready)
+    .then(registration=>{
+      if(registration.scope===new URL('./',location.href).href)$('offlineReady').hidden=false;
+    }).catch(()=>{});
   const params=new URLSearchParams(location.search),who=params.get('user'),repo=params.get('repo');
   begin();
   if(who){
-    if(repo&&validRepo(repo))pendingProject=repo;
+    if(repo&&validRepo(repo)){pendingProject=repo;requestReader=params.get('view')==='reader'}
     $('username').value=who.slice(0,40);
     sync(who);
   }

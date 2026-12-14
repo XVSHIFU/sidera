@@ -16,9 +16,9 @@
  <link rel="stylesheet" href="./style.css">
  <link rel="stylesheet" href="./night.css">
  <link rel="stylesheet" href="./voyage.css">
- <link rel="stylesheet" href="./explore.css">
+ <link rel="stylesheet" href="./explore.css?v=7">
  <link rel="preload" as="image" href="./spiral.webp">
- <script type="module" src="./app.js"></script>
+ <script type="module" src="./app.js?v=7"></script>
 </head>
 <body>
  <noscript>请开启 JavaScript 以在本机生成星图。</noscript>
@@ -101,7 +101,15 @@
    <div class="list" id="filterRows"></div>
   </div>
   <div id="settings" class="pop glass" hidden>
-   <div class="hrow"><h2>星图设置 <small>V6</small></h2><button data-close class="bare icon" data-icon="close" aria-label="关闭设置"></button></div>
+   <div class="hrow"><h2>星图设置 <small>V7</small></h2><button data-close class="bare icon" data-icon="close" aria-label="关闭设置"></button></div>
+   <section class="quotaBox" aria-label="GitHub API 请求额度">
+     <div class="quotaLine"><span>GitHub API 剩余</span><b id="quotaTotal">—</b>
+       <button class="bare icon" id="quotaRefresh" data-icon="refresh" title="刷新额度" aria-label="刷新额度"></button>
+     </div>
+     <progress id="quotaMeter" hidden aria-label="剩余请求次数"></progress>
+     <div id="quotaCaption" role="status"></div>
+     <div id="offlineReady" hidden>星图已保存，可离线重开</div>
+   </section>
    <label>按编程语言着色<input type="checkbox" class="switch" id="spectral"></label>
    <label>悬停与星座连线<input type="checkbox" class="switch" id="lines" checked></label>
    <label>仓库名称<input type="checkbox" class="switch" id="labels" checked></label>
@@ -209,16 +217,36 @@
     <article id="readerPanel">
       <div class="logTop">
         <i data-icon="book"></i><b id="logTitle"></b>
-        <button class="icon bare" id="shareProject" title="复制此项目的星图链接" aria-label="复制此项目的星图链接" hidden data-icon="link"></button>
+        <button class="icon bare" id="shareProject" title="复制项目阅读链接" aria-label="复制项目阅读链接" hidden data-icon="link"></button>
         <button class="icon bare" id="closeReader" aria-label="关闭项目介绍" data-icon="close"></button>
       </div>
       <div id="paper" tabindex="0">
-        <p id="description"></p><div id="keywords"></div>
+        <div class="docHead">
+          <div role="group" aria-label="阅读视图">
+            <button id="briefTab" class="bare" aria-pressed="true" aria-controls="quickView">项目速览</button>
+            <button id="docTab" class="bare" aria-pressed="false" aria-controls="sourceView">README 摘录</button>
+          </div>
+          <a id="readOrigin" rel="noopener noreferrer" target="_blank">阅读原文<i data-icon="external"></i></a>
+        </div>
+        <section id="quickView" aria-label="项目速览">
+          <p id="description" dir="auto"></p>
+          <dl id="findings"></dl>
+          <div id="method"></div>
+          <div id="languageTools">
+            <button id="translateDoc" class="bare" hidden></button>
+            <p id="translation" role="status" hidden></p>
+          </div>
+        </section>
+        <section id="sourceView" aria-label="README 摘录" hidden>
+          <p id="authorWords" dir="auto" hidden></p>
+          <div id="passages"></div>
+        </section>
+        <div class="readMeta">
+          <p id="readState" role="status"></p>
+          <button id="retryDoc" class="bare" hidden><i data-icon="refresh"></i><span>更新</span></button>
+        </div>
+        <div id="keywords"></div>
         <dl id="projectFacts"></dl>
-        <div class="docHead"><h2>README 摘录</h2><a id="readOrigin" rel="noopener noreferrer" target="_blank">阅读原文<i data-icon="external"></i></a></div>
-        <p id="readState" role="status"></p>
-        <button id="retryDoc" class="bare" hidden>重新读取</button>
-        <div id="passages"></div>
         <section id="relatedDoc"></section>
       </div>
       <div class="docFoot">

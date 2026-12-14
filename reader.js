@@ -1,11 +1,10 @@
-import {readReadme} from './github.js';
-import {extract} from './excerpt.js';
+import {readProject} from './doc-cache.js';
+import {overview,translatorStatus,translateLead} from './brief.js';
 import {number} from './atlas.js';
 import {constellation,distance} from './celestial.js';
 import {icon} from './icons.js';
 const $=id=>document.getElementById(id);
 const make=(tag,name,str='')=>{const el=document.createElement(tag);el.className=name;el.textContent=str;return el};
-const cache=new Map();
 const date=ts=>ts?new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ts)):'';
 const notes={
   'xvshifu/xvsf':'一个用 Hugo 和 PaperMod 搭建的个人技术博客。可以读文章、浏览项目，也能在浏览器终端里探索站内内容。',
@@ -14,12 +13,7 @@ const notes={
   'xvshifu/desktopfan':'一个能在桌面摇头、吹风的 Windows 小挂件。它用 Electron 和 SVG 呈现风扇，用 Web Audio 实时合成风声。'
 };
 export const intro=n=>notes[n.id.toLowerCase()]||n.desc;
-function cached(id){
-  let entry=cache.get(id);
-  try{entry??=JSON.parse(sessionStorage.getItem('sidera:readme:'+id))}catch{}
-  if(entry&&Date.now()-entry.stamp<3600000)return entry;
-}
-export function installReader({sky,select,pause,get,share,signal}){
+export function installReader({sky,select,pause,get,share,signal,onClose}){
   const dialog=$('reader'),page=$('paper'),area=$('passages'),status=$('readState');
   let ctl=null,returnFocus=null;
   function fill(sections){
@@ -27,39 +21,116 @@ export function installReader({sky,select,pause,get,share,signal}){
     sections.forEach(({title,lines},i)=>{
       const group=make('section','passage');
       if(title)group.append(make('h3','passageTitle',title));
-      for(const s of lines)group.append(make('p','',s));
+      for(const s of lines){const p=make('p','',s);p.dir='auto';group.append(p)}
       area.append(group);
     });
   }
-  async function load(n){
+  const retry=$('retryDoc'),translate=$('translateDoc'),translated=$('translation');
+  let translationJob=null;
+  function view(showBrief){
+    $('quickView').hidden=!showBrief;
+    $('sourceView').hidden=showBrief;
+    $('briefTab').setAttribute('aria-pressed',String(showBrief));
+    $('docTab').setAttribute('aria-pressed',String(!showBrief));
+    page.scrollTop=0;
+  }
+  $('briefTab').onclick=()=>view(true);
+  $('docTab').onclick=()=>view(false);
+
+  function explain(n,sections){
+    const brief=overview(n,sections,notes[n.id.toLowerCase()]);
+    const fields=$('findings');
+    fields.replaceChildren();
+    $('description').textContent=brief.what;
+    for(const [label,body] of [['能做什么',brief.use],['适合谁',brief.who]])if(body){
+      const box=make('div',''),term=make('dt','',label);
+      box.append(term,make('dd','',body));fields.append(box);
+    }
+    $('method').textContent=brief.fallback&&!brief.use&&!brief.who?
+      (brief.what===n.desc?'作者简介':brief.what===brief.english?'README 原文节选':''):
+      (sections.length?'根据项目资料和 README 在本机整理':'根据项目资料在本机整理');
+    translationJob?.abort();
+    translated.hidden=true;translate.hidden=true;
+    // Put the optional translation next to the original if the guide is already Chinese.
+    if(brief.fallback)$('quickView').append($('languageTools'));
+    else $('sourceView').prepend($('languageTools'));
+    if(!brief.english)return;
+    const task=translationJob=new AbortController();
+    const translateNow=async()=>{
+      if(task.signal.aborted)return;
+      translate.hidden=true;translated.hidden=false;
+      translated.textContent='正在本机翻译…';
+      try{
+        const text=await translateLead(brief.english,task.signal,percent=>{
+          if(!task.signal.aborted&&percent<100)translated.textContent='下载语言包 · '+percent+'%';
+        });
+        if(task.signal.aborted)return;
+        if(brief.fallback){
+          $('description').textContent=text;
+          $('method').textContent='英文简介 · 浏览器在本机翻译';
+          translated.hidden=true;
+        }else translated.textContent=text;
+      }catch{
+        if(task.signal.aborted)return;
+        translated.textContent='本机暂时无法翻译，仍可切换到 README 摘录。';
+        translate.hidden=false;
+      }
+    };
+    translatorStatus().then(availability=>{
+      if(task.signal.aborted||!['available','downloadable','downloading'].includes(availability))return;
+      translate.textContent=availability==='available'?'在本机翻译英文简介':'下载语言包并翻译英文简介';
+      translate.onclick=translateNow;
+      if(brief.fallback&&availability==='available')translateNow();
+      else translate.hidden=false;
+    });
+  }
+  function load(n,force=false){
     ctl?.abort();
     const job=ctl=new AbortController();
-    $('retryDoc').hidden=true;
-    area.replaceChildren();status.textContent='正在读取项目文档…';
-    let timer;
-    try{
-      let entry=cached(n.id);
-      if(!entry){
-        timer=setTimeout(()=>job.abort(),15000);
-        const raw=await readReadme(n.id,job.signal);
-        if(ctl!==job)return;
-        entry={stamp:Date.now(),missing:raw===null,sections:raw?extract(raw):[]};
-        if(cache.size>35)cache.delete(cache.keys().next().value);
-        cache.set(n.id,entry);
-        try{sessionStorage.setItem('sidera:readme:'+n.id,JSON.stringify(entry))}catch{}
-      }
-      fill(entry.sections);
-      status.textContent=entry.missing?'该仓库暂无可读取的公开 README。':entry.sections.length?'':'文档以图片、代码或链接为主，适合在 GitHub 阅读。';
-    }catch(e){
+    retry.hidden=true;
+    if(!force){
+      view(true);
+      area.replaceChildren();
+      $('authorWords').textContent=n.desc||'';
+      $('authorWords').hidden=!n.desc;
+      explain(n,[]);
+    }
+    let shown=null;
+    const onChange=({state,entry,message})=>{
       if(ctl!==job)return;
-      status.textContent=job.signal.aborted?'读取超时，请重试。':e.message;
-      $('retryDoc').hidden=false;
-    }finally{clearTimeout(timer)}
+      if(entry&&shown!==entry){
+        shown=entry;
+        fill(entry.sections);
+        $('authorWords').hidden=true;
+        explain(n,entry.sections);
+      }
+      const pending=['loading','changed'].includes(state);
+      const time=entry?new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(entry.stamp):'';
+      const source=({raw:'GitHub 原文件',api:'GitHub API',cdn:'jsDelivr 镜像'})[entry?.source]||'README';
+      const labels={
+        loading:entry?'正在检查更新':'正在读取 README…',
+        changed:'项目有新推送，正在更新',
+        offline:entry?'离线阅读':'当前离线，尚未保存这份 README。',
+        cached:'本地缓存',ready:source,
+        missing:'暂未找到公开 README。',
+        empty:'文档以图片、链接或代码为主，建议阅读原文。',
+        error:message||'暂时读不到 README。'
+      };
+      const stale=entry&&!['cached','ready'].includes(state);
+      status.textContent=entry?(stale&&state!=='offline'?labels[state]+' '+(pending?'当前显示 ':'已保留 ')+time+' 的版本':
+        labels[state]+' · '+time+(state==='cached'&&entry.source==='cdn'?' · 镜像':'')):labels[state];
+      status.dataset.state=pending?'pending':entry?'available':'unavailable';
+      retry.hidden=pending;
+      retry.lastElementChild.textContent=entry?'更新':'重试';
+      retry.title=entry?'重新读取 README，保留上次成功的版本':'重新读取 README';
+    };
+    if(force)status.textContent='正在检查更新…';else onChange({state:'loading'});
+    readProject(n,{signal:job.signal,force,onChange}).catch(()=>onChange({state:'error'}));
   }
   function close(){
     if(!dialog.open)return;
-    ctl?.abort();ctl=null;
-    dialog.close();sky.descend(false);
+    ctl?.abort();ctl=null;translationJob?.abort();
+    dialog.close();sky.descend(false);onClose?.();
     $('observatory').classList.remove('inReader');
     if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});
   }
@@ -71,11 +142,9 @@ export function installReader({sky,select,pause,get,share,signal}){
     $('byline').textContent=n.owner+' /';
     $('logTitle').textContent=n.id;
     $('bodyLocation').textContent=[n.astro.name,constellation(n.astro.con),distance(n.astro),n.body[0]].filter(Boolean).join('  ·  ');
-    $('description').textContent=intro(n)||'';
-    $('description').hidden=!intro(n);
     dialog.style.setProperty('--glow',n.body[1]);
     $('readOrigin').href=n.url+'#readme';$('openOrigin').href=n.url;
-    $('retryDoc').onclick=()=>load(n);
+    $('retryDoc').onclick=()=>load(n,true);
     $('shareProject').hidden=!share;
     $('shareProject').onclick=()=>share(n);
     const meta=n.meta||{};
