@@ -1,3 +1,4 @@
+import {installHub} from './hub.js';
 import {standalone} from './mode.js';
 import {installReader,intro} from './reader.js?v=8';
 import {readFile,downloadMap,previewMap} from './portable.js';
@@ -11,8 +12,8 @@ import {activate,getLists,mergeLists} from './collections.js';
 import {storyline,homeView} from './orbits.js';
 import {snapshot,captured} from './catalog.js';
 import {groups,createAtlas,match,member,short,number} from './atlas.js';
-import {Sky} from './sky.js?v=8';
-import {setupIcons,icon} from './icons.js?v=8';
+import {Sky} from './sky.js?v=9';
+import {setupIcons,icon} from './icons.js?v=9';
 import {Music} from './audio.js';
 const $=id=>document.getElementById(id);
 const text=(tag,txt,cls='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el};
@@ -43,7 +44,7 @@ $('rememberReading').checked=read('remember-reading',true);
 $('rememberReading').onchange=()=>save('remember-reading',$('rememberReading').checked);
 $('clearRecent').onclick=()=>{
   if($('clearRecent').textContent==='确认清空'){
-    shelf().clear();showRows();toast('已清空这张星图的最近阅读');return;
+    shelf().clear();const ok=hub.clear();showRows();toast(ok?'已清空这张星图的最近阅读':'本机空间不足，未能清空阅读对比记录。');return;
   }
   $('clearRecent').textContent='确认清空';
   clearTimeout(clearTimer);clearTimer=setTimeout(()=>$('clearRecent').textContent='清空最近阅读',4000);
@@ -134,7 +135,7 @@ const sky=new Sky(r=>choose(r),type=>{
   if(historyIndex>=0&&type==='start')resume(false);
   if(type==='tap'&&historyIndex<0){
     if(detail||!$('catalog').hidden)closePanel();
-    else if(tag!==-1)filterBy(-1);
+    else if(tag!==-1||sky.path)filterBy(-1);
   }else if(tour)play(false);
   return false;
 });
@@ -158,6 +159,7 @@ sky.onArrive=n=>{
   if(!detail||detail!==n)return;
   music.hush();music.ring(n.index);
   const el=$('planetName');el.replaceChildren(text('b',n.name),document.createTextNode(n.body[0]+' · '+n.astro.name));el.hidden=false;
+  if(guided&&tour)play(true);
   if(readOnArrival===n){readOnArrival=null;reader.open()}
 };
 $('skipTrip').onclick=()=>sky.land(true);
@@ -204,6 +206,7 @@ function nav(name){
   }
 }
 function closePanel(reset=true){
+  finishRoute();
   endHistory();
   readOnArrival=null;
   const was=!!detail,backToSky=was&&returnToSky&&reset;
@@ -306,7 +309,7 @@ function useProfile(login,state){
   activate(state);if(switched){lastAttempt=0;staged=null}
   $('handle').textContent=state.single?'单项目预览':state.file?'文件 · '+account:state.demo?account+' · 示例':account;$('account').title=account+' · 切换 GitHub 账号';
   document.title=state.single?'星屿 · 单项目预览':state.file?'星屿 · 本机星图':'星屿 · '+account+' 的 GitHub Stars';
-  atlas=createAtlas(state.single?'':login,state.rows);sky.setMap(atlas);
+  atlas=createAtlas(state.single?'':login,state.rows);sky.setMap(atlas);hub.attach(login,state,atlas);
   showStamp(state);
   $('noStars').hidden=!!atlas.nodes.length;
   $('noStars').textContent=atlas.nodes.length?'':'没有可见的公开收藏。';
@@ -347,7 +350,7 @@ function profileList(){
 let lastAttempt=0,staged=null;
 const wait=30*60000;
 function canUpdate(){
-  return !gate()&&!$('reader').open&&!activePop&&!detail&&!sky.earth&&!sky.keys.size&&$('catalog').hidden&&!$('archive').open&&!sky.gaze&&historyIndex<0&&!sky.points.size&&!document.hidden
+  return !gate()&&!hub.active()&&!sky.path&&!$('reader').open&&!activePop&&!detail&&!sky.earth&&!sky.keys.size&&$('catalog').hidden&&!$('archive').open&&!sky.gaze&&historyIndex<0&&!sky.points.size&&!document.hidden
 }
 function fresh(login,state,auto){
   const sameAccount=login===account,before=atlas?.nodes||[],oldIDs=new Set(before.map(n=>n.id.toLowerCase()));
@@ -355,7 +358,7 @@ function fresh(login,state,auto){
   const removed=before.length-state.rows.length+changes.length;
   if(auto){
     const view={...sky.view},oldTag=groups[tag]?.name;
-    current=state;activate(state);atlas=createAtlas(login,state.rows);sky.setMap(atlas);
+    current=state;activate(state);atlas=createAtlas(login,state.rows);sky.setMap(atlas);hub.attach(login,state,atlas);
     if(oldTag)tag=groups.findIndex(g=>g.name===oldTag);
     if(tag!==-1&&!atlas.nodes.some(n=>member(n,tag)))tag=-1;
     makeGroups();filterBy(tag,0);sky.go(view,0);showStamp(state);
@@ -397,10 +400,10 @@ async function sync(input,auto=false,resuming=false,force=false,retried=false){
   const status=gate()?startStatus:$('loadStatus');
   const name=loginName(input);
   if(!name){status.textContent='请填写有效的 GitHub 用户名，不能包含网址、空格或连续的短横线。';return}
-  if(auto&&job)return;
+  if(auto&&(job||staged?.manual))return;
   const known=[...profiles,...memory.keys()].find(v=>v.toLowerCase()===name.toLowerCase())||name;
   if(job&&jobLogin===known&&!resuming&&!auto&&!gate()&&!force&&activePop!=='accounts')return;
-  stopWaiting();abortJob();
+  stopWaiting();abortJob();staged=null;
   importGeneration++;
   const old=dataFor(known);
   const hasTarget=!pendingProject||old?.rows.some(row=>row[0].toLowerCase()===pendingProject.toLowerCase());
@@ -450,6 +453,9 @@ async function sync(input,auto=false,resuming=false,force=false,retried=false){
     if(!auto&&page&&pendingProject&&!rows.some(r=>r[0].toLowerCase()===pendingProject.toLowerCase())&&useSingle(known)){
       $('loadStatus').textContent=reason;return;
     }
+    if(!auto&&!gate()&&(hub.active()||$('reader').open)){
+      staged={login:known,state,manual:true,from:account};return
+    }
     fresh(known,state,auto);
   }catch(e){
     if(job!==ctl)return;
@@ -473,6 +479,11 @@ async function sync(input,auto=false,resuming=false,force=false,retried=false){
   }
 }
 function trySync(){
+  if(staged?.manual&&canUpdate()){
+    const result=staged;staged=null;
+    if(result.from===account)fresh(result.login,result.state,false);
+    return;
+  }
   if(current?.file||current?.single||quota()?.remaining===0||!navigator.onLine||document.hidden||job||gate()||!$('syncAuto').checked)return;
   if(staged&&canUpdate()){
     if(account===staged.login)fresh(account,staged.state,true);
@@ -518,7 +529,7 @@ function makeGroups(){
 const route=['xvshifu/xvsf','xvshifu/myenv','xvshifu/desktopfan','xvshifu/guichu'];
 const waypoint=n=>{const i=route.indexOf(n.id.toLowerCase());return i<0?Infinity:i};
 function filterBy(g,ms,all=false){
-  tag=g;sky.filter=g;
+  sky.path=null;tag=g;sky.filter=g;
   filtered=atlas.nodes.filter(n=>member(n,tag));
   if(tag===-2)filtered.sort((a,b)=>waypoint(a)-waypoint(b));
   const count=new Set(filtered.flatMap(n=>n.sets)).size;
@@ -623,7 +634,8 @@ function choose(n,viaList=false,items=null,autoplay=false){
   if(readOnArrival!==n)readOnArrival=null;
   if(sky.earth){returnToSky=true;leaveSky()}
   endHistory();closePop();play(false);
-  if(!member(n,tag))filterBy(-1,0);
+  if(guided&&items!==guided.items)finishRoute();
+  if(!sky.test(n))filterBy(-1,0);
   fromList=viaList;queue=items||filtered;detail=n;
   if(standalone&&new URLSearchParams(location.search).has('repo'))history.replaceState(null,'',setURL(n));
   $('catalog').hidden=true;$('detail').hidden=false;$('detail').scrollTop=0;
@@ -657,11 +669,15 @@ function choose(n,viaList=false,items=null,autoplay=false){
     const b=button('related',()=>choose(r.n));b.append(text('span',r.n.name),text('small',r.why));b.title=r.n.id;links.append(b)
   }
   if(n.sets.length>1||viaList&&n.sets.length)info.append(text('div',n.sets.map(x=>groups[x].name).join(' · '),'smallinfo'));
-  showBookmarks(n);
+  showBookmarks(n);hub.refresh(n);
   $('visit').href=n.url;
-  $('album').hidden=queue.length<2;
+  $('album').hidden=queue.length<2&&!guided;
   $('flightNext').hidden=$('flightPrev').hidden=queue.length<2;
   $('copy').innerHTML=icon('link');
+  if(guided){
+    guided.remaining=guided.seconds*1000;guided.done=false;
+    $('links').hidden=true;
+  }
   sky.focus(n,autoplay?1590:1180);play(autoplay);
 }
 $('copy').onclick=async()=>{
@@ -673,40 +689,83 @@ $('copy').onclick=async()=>{
     $('info').append(manual);manual.select();toast('已选中链接，可手动复制');
   }
 };
+let guided=null;
+function finishRoute(){
+  if(!guided)return;
+  clearTimeout(timer);guided=null;tour=false;
+  $('travelStatus').hidden=true;$('next').title='下一颗星';$('next').disabled=$('prev').disabled=false;
+  $('detail').classList.remove('guided9');
+}
+function routeStatus(){
+  const box=$('travelStatus'),i=queue.indexOf(detail);
+  box.hidden=false;$('detail').classList.add('guided9');
+  const left=Math.ceil(guided.remaining/1000);
+  const label=guided.done?'已抵达终点':Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+  box.firstElementChild.textContent=guided.name+' · '+(i+1)+' / '+queue.length+' · '+label;
+  box.firstElementChild.title=guided.name;
+  $('prev').disabled=i===0;$('next').disabled=guided.done;
+  $('next').title=i===queue.length-1?'完成旅行':'下一颗星';
+  $('auto').lastElementChild.textContent=guided.done?'再走一次':tour?'暂停旅行':'继续旅行';
+}
+$('travelStatus').lastElementChild.onclick=home;
 function move(delta){
-  if(!detail||queue.length<2)return;
-  const i=(queue.indexOf(detail)+delta+queue.length)%queue.length;
-  choose(queue[i],fromList,queue,tour);
+  if(!detail||!queue.length)return;
+  const step=queue.indexOf(detail)+delta;
+  if(guided){
+    if(step<0)return;
+    if(step>=queue.length){
+      guided.done=true;play(false);toast('已抵达终点 · '+guided.name);return
+    }
+  }
+  if(queue.length<2)return;
+  choose(queue[(step+queue.length)%queue.length],fromList,queue,tour);
 }
 function play(on){
-  clearTimeout(timer);tour=on&&queue.length>1;
+  clearTimeout(timer);
+  if(guided?.deadline){
+    guided.remaining=Math.max(0,guided.deadline-performance.now());
+    guided.deadline=null;
+  }
+  tour=on&&(!!guided||queue.length>1);
   nav(tour?'tourBtn':'mapBtn');
   $('auto').firstElementChild.innerHTML=icon(tour?'pause':'play');
   $('auto').lastElementChild.textContent=tour?'暂停漫游':'自动漫游';
   const progress=document.querySelector('.progress');
   progress.getAnimations().forEach(a=>a.cancel());
-  if(tour){
+  if(guided){
+    routeStatus();
+    if(!tour||sky.anim?.flight)return;
+    const duration=guided.remaining;
+    guided.deadline=performance.now()+duration;
+    if(sky.opts.motion)progress.animate([{transform:'scaleX('+(1-duration/(guided.seconds*1000))+')'},{transform:'scaleX(1)'}],{duration,fill:'forwards'});
+    const tick=()=>{
+      guided.remaining=Math.max(0,guided.deadline-performance.now());
+      routeStatus();
+      if(!guided.remaining){move(1);return}
+      timer=setTimeout(tick,Math.min(1000,guided.remaining));
+    };
+    timer=setTimeout(tick,Math.min(1000,duration));
+  }else if(tour){
     const duration=10800;
-    progress.animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration,fill:'forwards'});
+    if(sky.opts.motion)progress.animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration,fill:'forwards'});
     timer=setTimeout(()=>move(1),duration);
   }
 }
 $('next').onclick=$('flightNext').onclick=()=>move(1);$('prev').onclick=$('flightPrev').onclick=()=>move(-1);
-$('auto').onclick=()=>play(!tour);
-$('tourBtn').onclick=()=>{
-  if(tour){play(false);return}
+$('auto').onclick=()=>guided?.done?choose(queue[0],false,queue,true):play(!tour);
+$('tourBtn').onclick=()=>{if(tour)play(false);else hub.open('trips',sky.path?{type:'group',value:sky.path.name}:{})};
+function freeTrip(){
   if(!filtered.length){toast('暂无可漫游的仓库。');return}
-  if(detail&&queue.length>1){play(true);return}
   const order=[...filtered];
-  if(tag!==-2)for(let j=order.length-1;j>0;j--){const k=Math.floor(Math.random()*(j+1));[order[j],order[k]]=[order[k],order[j]]}
+  if(tag!==-2&&!sky.path)for(let j=order.length-1;j>0;j--){const k=Math.floor(Math.random()*(j+1));[order[j],order[k]]=[order[k],order[j]]}
   choose(order[0],false,order,true);
   if(order.length===1)toast('当前星空只有这一颗星。');
-};
+}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&tour)play(false)});
 window.addEventListener('keyup',e=>sky.keys.delete(e.key.toLowerCase()));
 window.addEventListener('keydown',e=>{
   if(e.isComposing||e.ctrlKey||e.metaKey||e.altKey)return;
-  if($('archive').open||$('reader').open||gate())return;
+  if(hub.active()||$('archive').open||$('reader').open||gate())return;
   if(e.key==='Enter'&&detail&&!e.target.closest('input,button,a,select,textarea')&&!activePop){e.preventDefault();reader.open();return}
   if(sky.gaze){e.preventDefault();gaze(false);return}
   if(e.key==='Escape'){
@@ -782,7 +841,7 @@ $('rewind').onclick=()=>{
   if(filtered.length<=1){toast('收藏两颗星后即可回放。');return}
   closePop();closePanel(false);sky.reset();
   $('observatory').classList.add('story');$('storyTitle').hidden=false;
-  historyOrder=filtered.slice().reverse();story=storyline(historyOrder);
+  historyOrder=filtered.slice().sort((a,b)=>b.index-a.index);story=storyline(historyOrder);
   $('history').hidden=false;document.querySelector('.dock').hidden=true;
   $('seek').max=historyOrder.length;
   setMoment(0,sky.opts.motion);
@@ -822,9 +881,46 @@ setInterval(()=>{
 },2000);
 $('renderer').textContent=sky.engine.active?'WebGL · 三维星空':'兼容渲染 · 三维星空';
 
+const hub=installHub({
+  pause(){
+    closePop();sky.keys.clear();sky.hover(null);
+    if(tour)play(false);
+    if(historyIndex>=0)resume(false);
+    if(sky.anim?.flight){readOnArrival=null;sky.land(true)}
+  },
+  leave(){if($('reader').open)reader.close()},
+  get:()=>detail,shelf,
+  go(n,read){if(n===detail&&read){reader.open();return}readOnArrival=read?n:null;choose(n)},
+  trip(plan,i){
+    closePanel(false);filterBy(-1,0);
+    guided={...plan,items:plan.stations.map(s=>s.n)};
+    choose(guided.items[i],false,guided.items,true);
+  },
+  free:freeTrip,
+  map(group,list){
+    closePanel(false);filterBy(-1,0);
+    filtered=list;sky.path={...group,list,set:new Set(list)};
+    $('count').textContent=number(list.length);
+    $('groupCount').textContent='1';$('unit').textContent='个星座';
+    const badge=$('scope');badge.hidden=false;
+    badge.firstElementChild.innerHTML=icon('constellation');badge.firstElementChild.style.color=group.color;
+    badge.querySelector('span').textContent=group.name;
+    badge.setAttribute('aria-label','离开星座 '+group.name);
+    sky.reset(920,true);
+  },
+  cancelPath(g){
+    if(sky.path?.name!==g.name)return;
+    if(!detail){filterBy(-1,0);return}
+    sky.path=null;filtered=atlas.nodes.slice();queue=filtered;
+    $('scope').hidden=true;$('count').textContent=number(filtered.length);
+    $('groupCount').textContent=new Set(filtered.flatMap(n=>n.sets)).size;$('unit').textContent='个分组';
+    $('album').hidden=queue.length<2;sky.dirty=true;
+  }
+});
 const reader=installReader({sky,select:n=>choose(n),pause:()=>{closePop();play(false)},get:()=>detail,share:standalone?share:null,
   signal:()=>{
     music.ring(3);
+    hub.onRead(detail,$('rememberReading').checked);
     $('readerFeedback').hidden=true;
     $('shareProject').hidden=!standalone||!!current?.file;
     $('readingNotice').hidden=!current?.single&&!current?.file&&!current?.demo;
@@ -832,7 +928,7 @@ const reader=installReader({sky,select:n=>choose(n),pause:()=>{closePop();play(f
     if(detail&&!current?.single&&$('rememberReading').checked)shelf().visit(detail);
     if(standalone&&detail&&!current?.file)history.replaceState(null,'',setURL(detail,true));
   },
-  onClose:()=>{if(standalone&&!current?.file)history.replaceState(null,'',setURL(detail))}
+  onClose:()=>{if(detail)delete detail.onCompare;if(standalone&&!current?.file)history.replaceState(null,'',setURL(detail))}
 });
 if(standalone){
   // The public version can reopen offline. The owner-only site must always check access.

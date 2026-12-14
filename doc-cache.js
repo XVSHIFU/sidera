@@ -96,6 +96,7 @@ export async function readProject(n,{signal,force=false,online=globalThis.naviga
     if(!sections.length)return emit('empty');
     const entry={stamp:now(),pushed,sections,source:doc.source};
     emit('ready',entry);
+    if(previous&&!signal.aborted)n.onCompare?.(previous,entry);
     await storeDoc(n.id,entry);
   }catch(error){
     emit('error',previous,error.message);

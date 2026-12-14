@@ -1,4 +1,4 @@
-import {globeVertex,globeFragment} from './worlds.js';
+import {globeVertex,globeFragment} from './worlds.js?v=9';
 import {slant} from './celestial.js';
 import {random} from './atlas.js';
 import {clamp} from './orbits.js';
@@ -10,7 +10,7 @@ attribute vec4 aPos;
 attribute vec4 aTint;
 uniform vec3 rightV, downV, frontV, target;
 uniform vec2 screen, center;
-uniform float zoom, focal, tick, ratio;
+uniform float zoom, focal, tick, ratio, aperture, focus;
 varying mediump vec4 tint;
 void main(){
  vec3 p=aPos.xyz;
@@ -21,8 +21,10 @@ void main(){
  float s=focal/max(.036*focal,z);
  vec2 pos=center+s*vec2(dot(rightV,p),dot(downV,p));
  gl_Position=vec4((pos/screen*2.-1.)*vec2(1.,-1.),0.,1.);
- gl_PointSize=clamp(abs(aPos.w)*s*ratio,1.,136.);
- tint=vec4(aTint.rgb,aTint.a*(.85+.15*sin(149.*aPos.z+tick*.75))*
+ float sharp=clamp(abs(aPos.w)*s*ratio,1.,136.);
+ float blur=aperture*min(12.,abs(1.-focus*s)*4.6)*ratio;
+ gl_PointSize=sharp+blur;
+ tint=vec4(aTint.rgb,aTint.a*pow(sharp/gl_PointSize,1.62)*(.85+.15*sin(149.*aPos.z+tick*.75))*
    smoothstep(.046,.11,z/focal)*smoothstep(.11,.56,s)*min(1.6,.85+.18*s));
 }`;
 const fieldFragment=`
@@ -137,7 +139,7 @@ export class Cosmos{
  resize(w,h,ratio){this.w=w;this.h=h;this.ratio=Math.min(1.55,ratio);
    if(this.gl){this.canvas.width=Math.round(w*this.ratio);this.canvas.height=Math.round(h*this.ratio)}
  }
- draw(cam,t,bodies,portrait=false,earth=false){
+ draw(cam,t,bodies,portrait=false,earth=false,lens={amount:0,focus:1,light:0}){
    if(!this.active)return;
    const gl=this.gl,{view:v}=cam;
    gl.viewport(0,0,this.canvas.width,this.canvas.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
@@ -153,6 +155,7 @@ export class Cosmos{
    const turn=([x,y,z])=>portrait?[y,-x,z]:[x,y,z];
    gl.uniform3fv(f.u('rightV'),turn(cam.u));gl.uniform3fv(f.u('downV'),turn(cam.v));gl.uniform3fv(f.u('frontV'),turn(cam.w));
    gl.uniform3fv(f.u('target'),turn([v.x,v.y,v.d]));gl.uniform1f(f.u('focal'),cam.focal);
+   gl.uniform1f(f.u('aperture'),lens.amount);gl.uniform1f(f.u('focus'),lens.focus);
    gl.uniform1f(f.u('zoom'),v.z);gl.uniform1f(f.u('ratio'),this.ratio);
    gl.drawArrays(gl.POINTS,0,this.count);
    gl.disableVertexAttribArray(a);gl.disableVertexAttribArray(b);
@@ -164,7 +167,7 @@ export class Cosmos{
      const index=attrib(s,'corner',2,0,0);
      gl.uniform1f(s.u('seed'),kind?1.25:star.phase);gl.uniform1f(s.u('alpha'),clamp((star.disc-3)/8,0,1));
      gl.uniform1f(s.u('radius'),star.disc);if(kind){
-       gl.uniform1f(s.u('kind'),kind);gl.uniform1f(s.u('tilt'),tilt);gl.uniform1f(s.u('rate'),rate)
+       gl.uniform1f(s.u('sunAngle'),lens.light);gl.uniform1f(s.u('kind'),kind);gl.uniform1f(s.u('tilt'),tilt);gl.uniform1f(s.u('rate'),rate)
      }else gl.uniform3fv(s.u('hue'),colorVec(hue));
      gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.disableVertexAttribArray(index);
    }

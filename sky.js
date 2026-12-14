@@ -1,8 +1,8 @@
 import {relations} from './discovery.js';
 import {homeView,camera} from './orbits.js';
-import {Cosmos} from './deep.js';
+import {Cosmos} from './deep.js?v=9';
 import {orbit,world,prepareWorlds} from './art.js';
-import {paintDisc,rotate,adaptedHome,planFlight,flyBy,aimRegion,groundLens,plotRegion} from './journey.js';
+import {paintDisc,rotate,adaptedHome,planFlight,flyBy,optics,limb,aimRegion,groundLens,plotRegion} from './journey.js?v=9';
 import {slant,homes} from './celestial.js';
 import {groups, short, member, random} from './atlas.js';
 import {icon} from './icons.js';
@@ -63,7 +63,7 @@ export class Sky{
     const rand=random(24);
     this.dust=Array.from({length:900},()=>[rand(),rand(),.2+rand()**4*1.15,rand()*tau,rand()]);
     this.discPlane=$('#spirals');this.keys=new Set();this.arrival=1;
-    this.streaks=Array.from({length:170},()=>[rand()*tau,rand(),Math.floor(rand()*3),rand()]);
+    this.streaks=Array.from({length:380},()=>[rand()*tau,rand(),Math.floor(rand()*3),rand()]);
     this.scatter=Array.from({length:4400},()=>{
       const r=.009+rand()**1.27*.72,a=Math.floor(rand()*4)*Math.PI*.5+2.66*Math.log(r+.058)+.86+(rand()+rand()-1)*.58;
       return [...slant(r*Math.cos(a),.055*(rand()+rand()-1),r*Math.sin(a)),.39+rand()**4*1.03,rand()*.52+.26]
@@ -116,7 +116,7 @@ export class Sky{
     this.engine.resize(this.w,this.h,density);
     this.measures.clear();this.dirty=true;
   }
-  test(n){return member(n,this.filter)}
+  test(n){return this.path?this.path.set.has(n):member(n,this.filter)}
   confine(v){
     const d=this.focal*1.72;
     return {...v,z:clamp(v.z,.22,11),pitch:clamp(v.pitch,-1.49,1.49),x:clamp(v.x,-d,d),y:clamp(v.y,-d,d),d:clamp(v.d,-d,d)}
@@ -218,7 +218,7 @@ export class Sky{
   frame(now){
     requestAnimationFrame(this.frame);
     if(!this.dirty&&!this.anim&&!this.keys.size&&(!this.opts.motion||now-this.last<(this.approach===1?64:32)))return;
-    if(document.hidden||this.archive.open)return;
+    if(document.hidden||this.archive.open||$('#hub9').open||$('#note9').open)return;
     const dt=Math.min(.067,(now-this.last)*.001);this.last=now;
     if(this.opts.motion)this.tick+=dt;
     if(this.launch&&this.opts.motion){
@@ -243,7 +243,7 @@ export class Sky{
       const a=this.anim,{from,goal,start,ms}=a,u=clamp((now-start)/ms,0,1),e=u*u*(3-2*u);
       if(a.flight){
         a.sample(u,this.view);this.arrival=u;
-        this.warp=Math.sin(Math.PI*u)**4*(a.direct?.34:.17+.83*a.far);this.warpPhase=e;
+        this.warp=Math.sin(Math.PI*u)**2*(a.direct?.72:.43+.57*a.far);this.warpPhase=e;
         $('#flight').style.setProperty('--progress',u);
         if(u>=1)this.land(true)
       }else{
@@ -306,7 +306,7 @@ export class Sky{
       n.radius=(this.mobile?.78:1)*(9.8+Math.pow(n.strength,1.88)*21+(hero?14:n.rank<7?8:n.rank<16?4:0))*
         Math.pow(Math.min(10,n.scale),.43)*(n.archived?.67:1);
       if(this.earth)n.radius*=.84;else if(this.mobile)n.radius*=this.w<366?.7:.86;
-      if(this.stars.length>190&&!selected&&this.over!==n&&this.filter===-1){
+      if(this.stars.length>190&&!selected&&this.over!==n&&this.filter===-1&&!this.path){
         n.radius*=Math.max(.21,Math.min(1,Math.sqrt(185/this.stars.length)*Math.sqrt(v.z)));
       }
       if(n.self)n.radius=Math.max(this.mobile?14:21,n.radius);
@@ -342,7 +342,7 @@ export class Sky{
     if(!$('#catalog').hidden)reserve($('#catalog'));
     if(!$('#scope').hidden)reserve($('#scope'));
     if(this.selected&&!$('#detail').hidden)reserve($('#detail'));
-    const max=this.selected?1:this.earth?(dim?3:6):this.filter!==-1?(dim?7:14):z<=1.15?(dim?3:7):Math.min(18,Math.ceil((dim?4:7)*z));
+    const max=this.selected?1:this.earth?(dim?3:6):this.filter!==-1||this.path?(dim?7:14):z<=1.15?(dim?3:7):Math.min(18,Math.ceil((dim?4:7)*z));
     const showAll=this.filter!==-1||this.earth||z>1.15;
     const open=this.visible.filter(s=>s.visible&&s.px>0&&s.py>0&&s.px<this.w&&s.py<this.h);
     let candidates=showAll?[...open].sort((a,b)=>a.rank-b.rank):
@@ -403,7 +403,8 @@ export class Sky{
   }
   paint(){
     const c=this.c,w=this.w,h=this.h,t=this.tick,v=this.view;
-    this.engine.draw(this.cam,t,this.bodies,this.portrait,!!this.earth);
+    const lens=optics(this);
+    this.engine.draw(this.cam,t,this.bodies,this.portrait,!!this.earth,lens);
     c.clearRect(0,0,w,h);
     c.fillStyle='#060d21';c.globalAlpha=.16;c.fillRect(0,0,w,h);
     c.globalAlpha=1;
@@ -431,8 +432,23 @@ export class Sky{
     c.globalAlpha=1;
     if(this.opts.motion)this.meteor(c);
     const group=(this.over||this.selected)?.g;
-    flyBy(c,this);
-    if(!this.earth&&!this.gaze&&this.opts.lines&&(this.over||this.filter!==-1||this.cutoff!=null))for(const {a,b,g,faint} of this.edges){
+    if(this.path&&!this.gaze&&!this.earth){
+      c.save();c.strokeStyle=this.path.color;c.fillStyle=this.path.color;
+      c.shadowColor=this.path.color;c.shadowBlur=6;c.lineWidth=1.45;
+      c.globalAlpha=this.selected?.26:.87;c.beginPath();
+      let skip=true;
+      for(const n of this.path.list){
+        if(!n.visible){skip=true;continue}
+        if(skip)c.moveTo(n.px,n.py);else c.lineTo(n.px,n.py);
+        skip=false;
+      }
+      c.stroke();c.shadowBlur=0;
+      for(const n of this.path.list)if(n.visible&&n.disc<4){
+        c.beginPath();c.arc(n.px,n.py,Math.max(8,n.radius*.47),0,tau);c.stroke();
+      }
+      c.restore();
+    }
+    if(!this.path&&!this.earth&&!this.gaze&&this.opts.lines&&(this.over||this.filter!==-1||this.cutoff!=null))for(const {a,b,g,faint} of this.edges){
       if(this.filter===-1&&this.over&&this.over.g!==g||this.filter>=0&&this.filter!==g)continue;
       if(!a.visible||!b.visible||(faint&&group!==g&&v.z<1.45))continue;
       if((a.px<0&&b.px<0)||(a.py<0&&b.py<0)||(a.px>w&&b.px>w)||(a.py>h&&b.py>h))continue;
@@ -441,7 +457,7 @@ export class Sky{
       c.lineWidth=(group===g?1.18:.93)*(this.mobile?.85:1);
       c.beginPath();c.moveTo(a.px,a.py);c.lineTo(b.px,b.py);c.stroke();
     }
-    if(this.over&&this.opts.lines&&!this.gaze&&!this.earth){
+    if(!this.path&&this.over&&this.opts.lines&&!this.gaze&&!this.earth){
       c.save();c.setLineDash([3,5]);c.strokeStyle='#ffdf98';c.lineWidth=1.2;c.globalAlpha=.84;
       for(const {n} of this.relate(this.over))if(n.visible){c.beginPath();c.moveTo(this.over.px,this.over.py);c.lineTo(n.px,n.py);c.stroke()}
       c.restore()
@@ -465,13 +481,20 @@ export class Sky{
       c.fillStyle=tint;c.beginPath();c.arc(x,y,Math.max(1.6,r*.103),0,tau);c.fill();
       c.fillStyle='#ffffff';c.beginPath();c.arc(x,y,Math.max(1.07,r*.08),0,tau);c.fill();
       if(n.self&&n.disc<7)orbit(c,x,y,clamp(r*.97,12,38),'#ffe6a5',-.42+.1*Math.sin(n.phase),t);
-      if((n.recent||dt<4)&&this.opts.motion){
+      if(n.change&&!this.gaze&&!this.selected){
+        const wave=this.opts.motion?(t*.42+n.phase)%1:.36;
+        const size=clamp(r*.52,7,16);
+        c.save();c.strokeStyle='#79fadc';c.fillStyle='#8cffdf';
+        c.globalAlpha=.96;c.beginPath();c.arc(x+size*.7,y-size*.7,2.25,0,tau);c.fill();
+        c.globalAlpha=.78*(1-wave);c.lineWidth=1.16;c.beginPath();c.arc(x,y,size+wave*20,0,tau);c.stroke();c.restore();
+      }else if((n.recent||dt<4)&&this.opts.motion){
         const wave=dt<4?(dt%1.6)/1.6:(t*.27+n.phase)%1;
         if(wave>=0){c.save();c.globalAlpha*=(1-wave)*(dt<4?.8:.37);c.lineWidth=.9;c.strokeStyle=tint;c.beginPath();c.arc(x,y,r*.34+wave*(dt<4?37:14),0,tau);c.stroke();c.restore()}
       }
     }
     c.globalCompositeOperation='source-over';c.globalAlpha=1;
-    for(const n of this.bodies)if(n.disc>4)world(c,n,t,this.engine.active);
+    for(const n of this.bodies)if(n.disc>4){world(c,n,t,this.engine.active);limb(c,n,lens.light)}
+    flyBy(c,this,lens);
     if(this.lastLit&&this.opts.motion&&t-this.birth<.8){
       const lit=this.lastLit,f=(t-this.birth)/.8;c.save();c.globalAlpha=(1-f)*.84;
       c.strokeStyle=lit.color;c.lineWidth=1.35;c.beginPath();c.arc(lit.px,lit.py,12+f*46,0,tau);c.stroke();c.restore();

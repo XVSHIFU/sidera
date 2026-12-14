@@ -18,7 +18,8 @@
  <link rel="stylesheet" href="./voyage.css">
  <link rel="stylesheet" href="./explore.css?v=8">
  <link rel="preload" as="image" href="./spiral.webp">
- <script type="module" src="./app.js?v=8"></script>
+ <link rel="stylesheet" href="./personal.css?v=9">
+ <script type="module" src="./app.js?v=9"></script>
 </head>
 <body>
  <noscript>请开启 JavaScript 以在本机生成星图。</noscript>
@@ -44,6 +45,7 @@
     <div class="glass pop" id="searchPop" hidden><div class="eyebrow" id="matches"></div><div class="list" id="results" role="listbox"></div></div>
    </div>
    <div class="tools">
+    <button id="personal" class="bare" aria-label="个人宇宙" title="个人宇宙 · 画像、变化、星座、笔记与旅行" aria-haspopup="dialog"><i data-icon="constellation"></i><span>个人宇宙</span><b hidden></b></button>
     <button id="yearbook" class="bare" title="年度星图与视频导出" aria-label="年度星图与视频导出"><i data-icon="year"></i><span>年度星图</span></button>
     <button class="icon bare" id="sound" aria-label="开启星空音效" aria-pressed="false" title="开启星空音效"><span class="wave" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></span></button>
     <button class="icon bare" id="expand" aria-label="全屏" title="全屏" data-icon="full"></button>
@@ -78,7 +80,7 @@
     <button class="bare" id="listBtn" aria-pressed="false"><i data-icon="list"></i>星表</button>
     <div class="rule"></div>
     <button class="bare" id="rewind" title="按收藏时间回放"><i data-icon="clock"></i>回放</button>
-    <button class="bare" id="tourBtn" aria-pressed="false"><i data-icon="orbit"></i>漫游</button>
+    <button class="bare" id="tourBtn" aria-pressed="false"><i data-icon="orbit"></i>旅行</button>
    </nav>
    <div id="history" class="glass" hidden aria-label="收藏回放">
     <button class="bare icon" id="historyPlay" aria-label="暂停回放"></button>
@@ -105,7 +107,7 @@
    <div class="list" id="filterRows"></div>
   </div>
   <div id="settings" class="pop glass" hidden>
-   <div class="hrow"><h2>星图设置 <small>V8</small></h2><button data-close class="bare icon" data-icon="close" aria-label="关闭设置"></button></div>
+   <div class="hrow"><h2>星图设置 <small>V9</small></h2><button data-close class="bare icon" data-icon="close" aria-label="关闭设置"></button></div>
    <section class="quotaBox" aria-label="GitHub API 请求额度">
      <div class="quotaLine"><span>GitHub API 剩余</span><b id="quotaTotal">—</b>
        <button class="bare icon" id="quotaRefresh" data-icon="refresh" title="刷新额度" aria-label="刷新额度"></button>
@@ -149,9 +151,11 @@
   <section id="detail" class="panel glass" hidden aria-label="仓库详情">
    <div class="hrow">
     <button class="bare return" id="back" hidden><i data-icon="list"></i>返回星表</button>
-    <div id="tag"></div><button id="orbitSave" class="bare icon saveStar" aria-label="加入稍后读" aria-pressed="false" title="加入稍后读" data-icon="bookmark"></button><button class="bare icon" data-close data-icon="close" aria-label="关闭仓库详情"></button>
+    <div id="tag"></div><button class="bare icon pencil9" id="editOrbit" aria-label="写笔记或加入星座" title="写笔记或加入星座" data-icon="pencil"></button><button id="orbitSave" class="bare icon saveStar" aria-label="加入稍后读" aria-pressed="false" title="加入稍后读" data-icon="bookmark"></button><button class="bare icon" data-close data-icon="close" aria-label="关闭仓库详情"></button>
    </div>
+   <div id="travelStatus" hidden><span></span><button class="bare">结束旅行</button></div>
    <div id="info"></div>
+   <button class="bare" id="orbitChange" hidden></button>
    <div class="actions">
     <button class="primary" id="dive" title="深入项目 · 回车"><i data-icon="book"></i>深入项目</button>
     <a id="visit" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 打开"><i data-icon="github"></i>GitHub</a>
@@ -223,6 +227,21 @@
     <div class="privacyLine"><i data-icon="shield"></i>仅读取公开收藏，无需登录或 Token</div>
     <a class="credits" href="./stars.txt" target="_blank" rel="noopener noreferrer">星表来源</a>
   </dialog>
+  <dialog id="hub9" class="private9" aria-labelledby="hubTitle">
+    <div class="hubHead"><i data-icon="constellation"></i><h2 id="hubTitle">个人宇宙</h2><small id="identity9"></small><button id="hubClose" class="bare icon" data-icon="close" aria-label="关闭个人宇宙"></button></div>
+    <div class="nav9" role="group" aria-label="个人宇宙功能"></div>
+    <div id="hubPage" tabindex="-1"></div>
+  </dialog>
+  <dialog id="note9" class="private9" aria-labelledby="noteTitle">
+    <div class="hubHead"><i data-icon="pencil"></i><h2 id="noteTitle">收藏笔记</h2><button id="noteClose" class="bare icon" data-icon="close" aria-label="关闭收藏笔记"></button></div>
+    <div class="noteBody">
+      <strong id="noteRepo"></strong>
+      <textarea id="thought" maxlength="5000" autocomplete="off" spellcheck="false" placeholder="为什么收藏它？下次想试什么？" aria-label="私人笔记"></textarea>
+      <div id="saved9" role="status"></div>
+      <div id="join9"></div>
+      <small class="privacy9">笔记和星座只保存在这个浏览器。清除网站数据会将它们一并删除。</small>
+    </div>
+  </dialog>
   <dialog id="reader" aria-labelledby="logTitle">
     <button class="backOrbit bare" id="backOrbit"><i data-icon="back"></i>返回轨道</button>
     <div class="surfaceTitle">
@@ -232,6 +251,7 @@
     <article id="readerPanel">
       <div class="logTop">
         <i data-icon="book"></i><b id="logTitle"></b>
+        <button class="icon bare pencil9" id="editReader" aria-label="写笔记或加入星座" title="写笔记或加入星座" data-icon="pencil"></button>
         <button class="icon bare saveStar" id="saveStar" aria-pressed="false" title="加入稍后读" aria-label="加入稍后读" data-icon="bookmark"></button>
         <button class="icon bare" id="shareProject" title="复制项目阅读链接" aria-label="复制项目阅读链接" hidden data-icon="link"></button>
         <button class="icon bare" id="closeReader" aria-label="关闭项目介绍" data-icon="close"></button>
@@ -245,6 +265,7 @@
           <a id="readOrigin" rel="noopener noreferrer" target="_blank">阅读原文<i data-icon="external"></i></a>
         </div>
         <div id="readingNotice" hidden></div>
+        <div id="changes9" hidden></div>
         <section id="quickView" aria-label="项目速览">
           <p id="description" dir="auto"></p>
           <dl id="findings"></dl>

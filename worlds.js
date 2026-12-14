@@ -12,7 +12,7 @@ void main(){
 export const globeFragment=`
 precision highp float;
 varying highp vec2 uv;
-uniform float tick,alpha,seed,kind,tilt,rate;
+uniform float tick,alpha,seed,kind,tilt,rate,sunAngle;
 float h(vec3 p){p=fract(p*vec3(.1031,.11369,.13787));p+=dot(p,p.yzx+19.19);return fract((p.x+p.y)*p.z);}
 float noise(vec3 p){
  vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -39,7 +39,7 @@ void main(){
  bool amber=kind<1.5,ocean=kind>1.5&&kind<2.5,storm=kind>2.5&&kind<3.5,ice=kind>3.5;
  vec3 rim=amber?vec3(1.,.60,.245):ocean?vec3(.12,.65,1.):storm?vec3(.62,.34,1.):vec3(.48,.86,1.);
  vec2 plane=turn(uv,-tilt);
- vec3 light=normalize(vec3(turn(vec2(-.79,-.6),-tilt),.35));
+ vec3 light=normalize(vec3(turn(vec2(-.79,-.6),sunAngle-tilt),.35));
  float lift=amber?.316:ice?.243:.18;
  float cc=sqrt(1.-lift*lift);
  vec3 normal=vec3(0.,cc,-lift);
@@ -122,7 +122,7 @@ void main(){
    col+=rim*.051*max(0.,n.x-n.y*.3);
    cover=1.;
  }else{
-    float side=smoothstep(-.91,.78,dot(normalize(uv),normalize(vec2(-.79,-.6))));
+    float side=smoothstep(-.91,.78,dot(normalize(uv),normalize(turn(vec2(-.79,-.6),sunAngle))));
     col=rim;cover=(.13+.71*side)*(exp(-(r-1.)*77.)+.206*exp(-(r-1.)*12.));
  }
  if(ring>0.&&(r>=1.||depth>z)){
