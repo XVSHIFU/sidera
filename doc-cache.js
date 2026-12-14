@@ -1,5 +1,5 @@
-import {documentFor} from './github.js?v=7';
-import {extract} from './excerpt.js?v=7';
+import {documentFor} from './github.js?v=8';
+import {extract} from './excerpt.js?v=8';
 
 export const lifetime=7*24*60*60*1000;
 const capacity=250, memory=new Map();

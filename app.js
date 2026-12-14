@@ -1,15 +1,18 @@
 import {standalone} from './mode.js';
-import {installReader,intro} from './reader.js?v=7';
-import {installQuota} from './quota.js';
-import {fetchStars,loginName,validRepo} from './github.js?v=7';
+import {installReader,intro} from './reader.js?v=8';
+import {readFile,downloadMap,previewMap} from './portable.js';
+import {languageGroups} from './language.js';
+import {createShelf,makeQuery} from './discovery.js';
+import {installQuota,quota,limitMessage} from './quota.js';
+import {fetchStars,loginName,validRepo} from './github.js?v=8';
 import {skyRegions,distance,constellation} from './celestial.js';
 import {installBook} from './recap.js';
 import {activate,getLists,mergeLists} from './collections.js';
 import {storyline,homeView} from './orbits.js';
 import {snapshot,captured} from './catalog.js';
 import {groups,createAtlas,match,member,short,number} from './atlas.js';
-import {Sky} from './sky.js';
-import {setupIcons,icon} from './icons.js';
+import {Sky} from './sky.js?v=8';
+import {setupIcons,icon} from './icons.js?v=8';
 import {Music} from './audio.js';
 const $=id=>document.getElementById(id);
 const text=(tag,txt,cls='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el};
@@ -33,6 +36,97 @@ function dataFor(login){
 setupIcons();
 const showQuota=installQuota();
 let account=profiles[0],atlas,filtered,activePop='',tag=-1,detail=null,fromList=false,queue=[],tour=false,timer,toastTimer,job,searchSet=[],cursor=0;
+const shelfFor=createShelf(read,save);
+let section='all',receiptTimer,standbyTimer,importGeneration=0,clearTimer;
+const shelf=()=>shelfFor((current?.file?'file:':'')+account);
+$('rememberReading').checked=read('remember-reading',true);
+$('rememberReading').onchange=()=>save('remember-reading',$('rememberReading').checked);
+$('clearRecent').onclick=()=>{
+  if($('clearRecent').textContent==='确认清空'){
+    shelf().clear();showRows();toast('已清空这张星图的最近阅读');return;
+  }
+  $('clearRecent').textContent='确认清空';
+  clearTimeout(clearTimer);clearTimer=setTimeout(()=>$('clearRecent').textContent='清空最近阅读',4000);
+};
+function showBookmarks(n){
+  const saved=shelf().saved(n);
+  for(const id of ['orbitSave','saveStar']){
+    const el=$(id);
+    el.hidden=!!current?.single;
+    el.setAttribute('aria-pressed',String(saved));
+    el.setAttribute('aria-label',el.title=saved?'移出稍后读':'加入稍后读');
+  }
+}
+function toggleBookmark(){
+  if(!detail||current?.single)return;
+  const saved=shelf().toggle(detail);
+  showBookmarks(detail);
+  const msg=saved?'已加入星表的「稍后读」':'已移出「稍后读」';
+  if(!$('reader').open){toast(msg);return}
+  clearTimeout(receiptTimer);
+  $('readerFeedback').textContent=msg;
+  $('readerFeedback').hidden=false;
+  receiptTimer=setTimeout(()=>$('readerFeedback').hidden=true,2300);
+}
+$('orbitSave').onclick=$('saveStar').onclick=toggleBookmark;
+for(const tab of $('shelves').querySelectorAll('button'))tab.onclick=()=>{
+  section=tab.dataset.shelf;showRows();
+};
+function stopWaiting(){
+  clearInterval(standbyTimer);
+  $('standby').hidden=true;
+}
+$('stopWaiting').onclick=stopWaiting;
+$('username').addEventListener('input',()=>{stopWaiting();pendingProject=null;requestReader=false;startStatus.textContent=''});
+function waitForReset(login,when){
+  stopWaiting();
+  if(!Number.isFinite(when)||when>Date.now()+2*3600000)return;
+  $('standby').hidden=false;
+  const tick=()=>{
+    if(!gate()||job||loginName($('username').value).toLowerCase()!==login.toLowerCase()){stopWaiting();return}
+    const seconds=Math.ceil((when+1200-Date.now())/1000);
+    $('waitForQuota').textContent=seconds>0?
+      Math.floor(seconds/60)+' 分 '+String(seconds%60).padStart(2,'0')+' 秒后自动重试一次':'等待回到页面并恢复连接';
+    if(seconds<=0&&!document.hidden&&navigator.onLine){
+      stopWaiting();sync(login,false,false,false,true);
+    }
+  };
+  standbyTimer=setInterval(tick,1000);
+  $('waitForQuota').textContent='额度恢复后自动重试一次';
+}
+function useSingle(login){
+  const state=previewMap(pendingProject);
+  if(!standalone||!state)return false;
+  useProfile(login,{...state,...languageGroups(state.rows)});
+  return true;
+}
+function chooseFile(){
+  stopWaiting();
+  $('mapInput').value='';$('mapInput').click();
+}
+$('openMap').onclick=$('importMap').onclick=chooseFile;
+$('mapInput').onchange=async event=>{
+  const file=event.target.files?.[0];if(!file)return;
+  abortJob();
+  const sequence=++importGeneration;
+  try{
+    const next=await readFile(file);
+    if(sequence!==importGeneration)return;
+    const owner=next.login||'本地星图';
+    // A file is a transient view. Never overwrite the authenticated or live data for a username.
+    requestReader=false;pendingProject=null;
+    useProfile(owner,{...next,...languageGroups(next.rows)});
+    toast('已导入 '+number(next.rows.length)+' 颗星'+(next.skipped?' · 已跳过 '+next.skipped+' 条无效或重复记录':''));
+  }catch(e){
+    if(gate())startStatus.textContent=e.message;
+    else if(activePop==='accounts')$('loadStatus').textContent=e.message;
+    else toast(e.message);
+  }
+};
+$('exportMap').onclick=()=>{
+  try{downloadMap(current.file?current.login:account,current);toast('已生成星图文件，只包含公开仓库资料')}
+  catch(e){$('loadStatus').textContent=e.message}
+};
 const music=new Music();
 const sky=new Sky(r=>choose(r),type=>{
   if(type==='wake'){gaze(false);return true}
@@ -155,6 +249,19 @@ const gate=()=>welcome.open;
 let current,jobLogin='',pendingProject=null,requestReader=false;
 const stamp=ts=>dateString(ts)+' '+new Date(ts).toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit'});
 function showStamp(state){
+  $('shareMap').hidden=!standalone||!!state.file||!!state.single;
+  $('refresh').hidden=!!state.file;
+  $('exportMap').hidden=!!state.single;
+  $('syncAuto').parentElement.hidden=!!(state.file||state.single);
+  document.querySelector('#accounts .syncHelp').hidden=!!(state.file||state.single);
+  $('yearbook').hidden=!!state.single||state.file&&!state.rows.some(r=>r[6]);
+  if(state.file||state.single){
+    $('stamp').textContent=state.single?'单项目预览 · 暂未核实收藏状态':
+      ['本机文件',state.partial?'部分收藏':'',state.stamp?dateString(state.stamp):'','不会覆盖在线星图'].filter(Boolean).join(' · ');
+    $('resumePage').hidden=$('unfinished').hidden=true;
+    if(state.single)$('refresh').lastElementChild.textContent='重新读取 '+account+' 的收藏';
+    return;
+  }
   const mode=standalone||state.byLanguage?'按仓库主要语言分组':state.groupStamp?'分组 '+stamp(state.groupStamp):'沿用已知分组';
   const when=state.demo?'示例数据':typeof state.stamp==='number'?stamp(state.stamp):dateString(state.stamp);
   $('stamp').textContent=when+' · '+mode+(state.page?'。已载入部分收藏。'+(state.reason||''):'');
@@ -165,7 +272,7 @@ function showStamp(state){
 function setURL(n,reading=false){
   const u=new URL(location.href);
   u.search='';u.hash='';
-  if(!gate())u.searchParams.set('user',account);
+  if(!gate()&&!current?.file)u.searchParams.set('user',account);
   if(n)u.searchParams.set('repo',n.id);
   if(n&&reading)u.searchParams.set('view','reader');
   return u.href;
@@ -195,10 +302,11 @@ function followLink(){
 function useProfile(login,state){
   const starting=gate();
   closePop();closePanel(false);const switched=login!==account;account=login;current=state;
+  stopWaiting();section='all';
   activate(state);if(switched){lastAttempt=0;staged=null}
-  $('handle').textContent=account;$('account').title=account+' · 切换 GitHub 账号';
-  document.title='星屿 · '+account+' 的 GitHub Stars';
-  atlas=createAtlas(login,state.rows);sky.setMap(atlas);
+  $('handle').textContent=state.single?'单项目预览':state.file?'文件 · '+account:state.demo?account+' · 示例':account;$('account').title=account+' · 切换 GitHub 账号';
+  document.title=state.single?'星屿 · 单项目预览':state.file?'星屿 · 本机星图':'星屿 · '+account+' 的 GitHub Stars';
+  atlas=createAtlas(state.single?'':login,state.rows);sky.setMap(atlas);
   showStamp(state);
   $('noStars').hidden=!!atlas.nodes.length;
   $('noStars').textContent=atlas.nodes.length?'':'没有可见的公开收藏。';
@@ -210,7 +318,7 @@ function useProfile(login,state){
     sky.gateway(false);$('sky').focus({preventScroll:true});
   }
   if(standalone){
-    if(!state.demo)save('last',account);
+    if(!state.demo&&!state.single&&!state.file)save('last',account);
     history.replaceState(null,'',setURL(null));
     followLink();
   }
@@ -222,12 +330,12 @@ function abortJob(){
 }
 function profileList(){
   const box=$('profiles');box.replaceChildren();
-  const available=[...new Set([...profiles,...memory.keys(),account])];
+  const available=[...new Set([...profiles,...memory.keys(),...(!current?.file?[account]:[])])];
   for(const login of available){
     const state=dataFor(login);
     const p=button('profile'+(login===account?' on':''),()=>{
       abortJob();pendingProject=null;
-      if(login===account){closePop();return}
+      if(login===account&&!current?.file&&!current?.single){closePop();return}
       if(state&&!state.demo)useProfile(login,state);else sync(login);
     });
     p.innerHTML=icon('github');
@@ -266,12 +374,14 @@ function fresh(login,state,auto){
 function busy(on){
   $('refresh').classList.toggle('busy',on);
   $('refresh').disabled=$('createMap').disabled=$('resumePage').disabled=$('unfinished').disabled=on;
+  $('showBatch').hidden=true;$('showBatch').onclick=null;
+  $('importMap').hidden=on;
   $('sampleMap').hidden=on;$('abortMap').hidden=!on;
   if(on)$('resumeMap').hidden=true;
   $('begin').setAttribute('aria-busy',String(on));
 }
 function begin(){
-  abortJob();closePop();closePanel(false);pendingProject=null;
+  stopWaiting();abortJob();closePop();closePanel(false);pendingProject=null;
   $('observatory').classList.add('intro');sky.gateway(true);
   $('username').value='';startStatus.textContent='';
   document.title='星屿 Sidera · 生成你的 GitHub 星空';
@@ -283,16 +393,18 @@ function begin(){
   $('resumeMap').onclick=()=>sync(last);
   $('welcomeTitle').focus({preventScroll:true});
 }
-async function sync(input,auto=false,resuming=false,force=false){
+async function sync(input,auto=false,resuming=false,force=false,retried=false){
   const status=gate()?startStatus:$('loadStatus');
   const name=loginName(input);
   if(!name){status.textContent='请填写有效的 GitHub 用户名，不能包含网址、空格或连续的短横线。';return}
   if(auto&&job)return;
   const known=[...profiles,...memory.keys()].find(v=>v.toLowerCase()===name.toLowerCase())||name;
   if(job&&jobLogin===known&&!resuming&&!auto&&!gate()&&!force&&activePop!=='accounts')return;
-  abortJob();
+  stopWaiting();abortJob();
+  importGeneration++;
   const old=dataFor(known);
-  if(!auto&&standalone&&!resuming&&!force&&old&&!old.demo&&(!navigator.onLine||Date.now()-old.stamp<wait)){
+  const hasTarget=!pendingProject||old?.rows.some(row=>row[0].toLowerCase()===pendingProject.toLowerCase());
+  if(!auto&&standalone&&!resuming&&!force&&old&&!old.demo&&hasTarget&&(!navigator.onLine||Date.now()-old.stamp<wait)){
     useProfile(known,old);toast(navigator.onLine?'已载入上次的星图 · 可在账号菜单刷新':'离线浏览 · 已载入上次的星图');return
   }
   const ctl=job=new AbortController();jobLogin=known;lastAttempt=Date.now();
@@ -301,11 +413,26 @@ async function sync(input,auto=false,resuming=false,force=false){
   const keepAlive=()=>{clearTimeout(timeout);timeout=setTimeout(()=>ctl.abort(),30000)};
   keepAlive();
   try{
+    if(!navigator.onLine)throw Error('当前离线。可以打开本机星图文件。');
+    const q=quota();
+    if(q?.remaining===0&&!force&&!resuming&&!retried)
+      throw Object.assign(Error(limitMessage()),{limited:true,retryAt:q.reset});
     const resume=resuming&&old?.page?old:null;
     const [{rows,page,reason},result]=await Promise.all([
-      fetchStars(known,ctl.signal,(count,p,total)=>{
+      fetchStars(known,ctl.signal,(count,p,total,partial)=>{
         if(job!==ctl)return;
-        keepAlive();status.textContent='正在点亮 '+number(count)+' 颗星'+(total?' · 第 '+p+' / '+total+' 页':'…')
+        keepAlive();status.textContent='正在点亮 '+number(count)+' 颗星'+(total?' · 第 '+p+' / '+total+' 页':'…');
+        if(gate()&&partial&&count&&(!old||old.demo||old.page)){
+          const first=$('showBatch');first.hidden=false;first.textContent='先看这 '+number(count)+' 颗星';
+          first.onclick=()=>{
+            if(job!==ctl)return;
+            const batch=partial();
+            abortJob();
+            const saved={stamp:Date.now(),...batch,reason:'可随时继续加载。',...mergeLists(batch.rows,old,null)};
+            memory.set(known,saved);save('account-'+known.toLowerCase(),saved);
+            useProfile(known,saved);
+          };
+        }
       },resume),
       getLists(known,!auto,ctl.signal)
     ]);
@@ -320,14 +447,23 @@ async function sync(input,auto=false,resuming=false,force=false){
     memory.set(known,state);save('account-'+known.toLowerCase(),state);
     status.textContent='';if(!auto)$('login').value='';
     if(auto&&(!canUpdate()||known!==account)){staged={login:known,state};return}
+    if(!auto&&page&&pendingProject&&!rows.some(r=>r[0].toLowerCase()===pendingProject.toLowerCase())&&useSingle(known)){
+      $('loadStatus').textContent=reason;return;
+    }
     fresh(known,state,auto);
   }catch(e){
     if(job!==ctl)return;
     const message=ctl.signal.aborted?'请求超时，请检查网络后重试。':e.message;
-    if(!auto&&old&&old.rows.length&&!resuming&&!force&&!message.includes('找不到')&&!message.includes('没有可见')){
-      useProfile(known,old);lastAttempt=Date.now();
-      toast(old.demo?'GitHub 暂不可用，正在展示四个项目的离线样例。':'已显示本地缓存。'+message);
-      $('loadStatus').textContent=message;return
+    if(!auto&&!resuming&&!force&&!message.includes('找不到')&&!message.includes('没有可见')){
+      if(pendingProject&&!hasTarget&&useSingle(known)){
+        $('loadStatus').textContent=message;return;
+      }
+      if(old?.rows.length){
+        useProfile(known,old);lastAttempt=Date.now();
+        toast(old.demo?'GitHub 暂不可用，正在展示四个离线示例。':'已显示本地缓存。'+message);
+        $('loadStatus').textContent=message;return
+      }
+      if(gate()&&e.limited&&!retried)waitForReset(known,e.retryAt);
     }
     status.textContent=message;
     if(!auto&&!gate()&&activePop!=='accounts')toast(message);
@@ -337,7 +473,7 @@ async function sync(input,auto=false,resuming=false,force=false){
   }
 }
 function trySync(){
-  if(!navigator.onLine||document.hidden||job||gate()||!$('syncAuto').checked)return;
+  if(current?.file||current?.single||quota()?.remaining===0||!navigator.onLine||document.hidden||job||gate()||!$('syncAuto').checked)return;
   if(staged&&canUpdate()){
     if(account===staged.login)fresh(account,staged.state,true);
     staged=null;
@@ -403,10 +539,10 @@ function row(n,action){
   const el=button('searchRow',action),name=text('span','','repoID');
   name.append(text('bdi',n.name),text('small',n.owner+(n.lang?' · '+n.lang:'')));
   const count=text('span','','stat');count.innerHTML=icon('star');count.append(short(n.stars));
-  const meta=text('span','','meta');meta.append(count);
+  const meta=text('span','','meta');if(!n.meta.preview)meta.append(count);
   if(n.date)meta.append(text('time',dateString(n.date)));
   el.append(n.self?symbol('orbit','#ffe3b4'):spark(sky.opts.spectral?n.spectrum:n.color),name,meta);
-  el.title=n.id+' · '+number(n.stars)+' Stars';return el;
+  el.title=n.meta.preview?n.id:n.id+' · '+number(n.stars)+' Stars';return el;
 }
 function search(){
   pop('searchPop');$('search').focus();
@@ -417,8 +553,9 @@ $('search').oninput=results;
 $('endSearch').onclick=closePop;
 function results(){
   const q=$('search').value.trim().toLowerCase(),res=$('results');res.replaceChildren();
-  searchSet=q?atlas.nodes.filter(n=>match(n,q)).sort((a,b)=>searchRank(a,q)-searchRank(b,q)):atlas.nodes.slice(0,6);
-  $('matches').textContent=q?(searchSet.length?'找到 '+searchSet.length+' 个仓库':'没有匹配的仓库，试试作者名或语言。'):'最近收藏';
+  const test=makeQuery(q);
+  searchSet=q?atlas.nodes.filter(n=>test(n,match)).sort((a,b)=>searchRank(a,q)-searchRank(b,q)):atlas.nodes.slice(0,6);
+  $('matches').textContent=q?(searchSet.length?'找到 '+searchSet.length+' 个仓库':'没有匹配的仓库，试试作者名或语言。'):'最近收藏 · 试试「终端 Rust」';
   searchSet=searchSet.slice(0,100);
   for(const [idx,n] of searchSet.entries()){
     const r=row(n,()=>choose(n));r.id='suggest-'+idx;r.setAttribute('role','option');r.tabIndex=-1;
@@ -442,8 +579,18 @@ $('search').onkeydown=e=>{
 };
 function showRows(){
   const q=$('listSearch').value;
-  const rows=filtered.filter(n=>match(n,q));
-  const mode=$('order').value;
+  const book=shelf(),test=makeQuery(q);
+  for(const b of $('shelves').querySelectorAll('button')){
+    const kind=b.dataset.shelf;
+    b.setAttribute('aria-pressed',String(kind===section));
+    if(kind!=='all')b.querySelector('span').textContent=book.rows(filtered,kind).length;
+  }
+  $('shelves').hidden=!!current?.single;
+  $('clearRecent').textContent='清空最近阅读';
+  $('clearRecent').hidden=section!=='recent'||!book.rows(atlas.nodes,'recent').length;
+  $('order').parentElement.hidden=section!=='all';
+  const rows=book.rows(filtered,section).filter(n=>test(n,match));
+  const mode=section==='all'?$('order').value:'';
   if(mode==='abc')rows.sort((a,b)=>a.name.localeCompare(b.name));
   if(mode==='popular')rows.sort((a,b)=>b.stars-a.stars);
   if(mode==='old')rows.reverse();
@@ -456,13 +603,16 @@ function showRows(){
     offset+=100;panel.append(batch)
   };
   append();panel.onscroll=()=>{if(offset<rows.length&&panel.scrollTop+panel.clientHeight>panel.scrollHeight-360)append()};
-  if(!rows.length)panel.append(text('div',q?'没有匹配的仓库':'暂无公开收藏','empty'));
+  if(!rows.length)panel.append(text('div',q?'没有匹配的仓库':section==='later'?'在项目页点书签，就能放进「稍后读」。':section==='recent'?'打开「深入项目」后，会在这里留下阅读记录。':'暂无公开收藏','empty'));
 }
 function listView(keep=false){
   const open=!$('catalog').hidden;
   closePop();closePanel();if(open&&!keep)return;
   leaveSky();$('catalog').hidden=false;nav('listBtn');sky.dirty=true;
-  if(!keep)showRows();
+  if(!keep||section!=='all')showRows();
+  else for(const tab of $('shelves').querySelectorAll('button:not([data-shelf=all])')){
+    tab.querySelector('span').textContent=shelf().rows(filtered,tab.dataset.shelf).length;
+  }
 }
 $('listBtn').onclick=()=>listView();
 $('listSearch').oninput=showRows;$('order').onchange=showRows;
@@ -487,7 +637,8 @@ function choose(n,viaList=false,items=null,autoplay=false){
     const s=text('span','');s.innerHTML=icon(key);s.append(number(value));s.title=title;s.setAttribute('aria-label',number(value)+' '+title);stats.append(s);
   }
   if(n.lang){const l=text('span',n.lang,'lang');l.style.setProperty('--tone',n.spectrum);stats.append(l)}
-  info.append(stats);
+  if(!n.meta.preview)info.append(stats);
+  else info.append(text('div','单项目预览 · 暂未核实收藏状态','smallinfo'));
   const infoLine=[n.date&&'收藏于 '+dateString(n.date),n.self&&'自己的仓库',n.archived?'已归档 · 白矮星':n.recent&&'近 14 天收藏'].filter(Boolean);
   if(infoLine.length)info.append(text('div',infoLine.join(' · '),'smallinfo'));
   const a=n.astro,place=$('starPlace'),data=text('div','');
@@ -506,6 +657,7 @@ function choose(n,viaList=false,items=null,autoplay=false){
     const b=button('related',()=>choose(r.n));b.append(text('span',r.n.name),text('small',r.why));b.title=r.n.id;links.append(b)
   }
   if(n.sets.length>1||viaList&&n.sets.length)info.append(text('div',n.sets.map(x=>groups[x].name).join(' · '),'smallinfo'));
+  showBookmarks(n);
   $('visit').href=n.url;
   $('album').hidden=queue.length<2;
   $('flightNext').hidden=$('flightPrev').hidden=queue.length<2;
@@ -673,9 +825,14 @@ $('renderer').textContent=sky.engine.active?'WebGL · 三维星空':'兼容渲�
 const reader=installReader({sky,select:n=>choose(n),pause:()=>{closePop();play(false)},get:()=>detail,share:standalone?share:null,
   signal:()=>{
     music.ring(3);
-    if(standalone&&detail)history.replaceState(null,'',setURL(detail,true));
+    $('readerFeedback').hidden=true;
+    $('shareProject').hidden=!standalone||!!current?.file;
+    $('readingNotice').hidden=!current?.single&&!current?.file&&!current?.demo;
+    $('readingNotice').textContent=current?.single?'单项目预览 · 未能读取账号的收藏列表':current?.file?'本机星图文件 · 仓库资料来自导入时的快照':current?.demo?'离线示例 · 只展示四个项目':'';
+    if(detail&&!current?.single&&$('rememberReading').checked)shelf().visit(detail);
+    if(standalone&&detail&&!current?.file)history.replaceState(null,'',setURL(detail,true));
   },
-  onClose:()=>{if(standalone)history.replaceState(null,'',setURL(detail))}
+  onClose:()=>{if(standalone&&!current?.file)history.replaceState(null,'',setURL(detail))}
 });
 if(standalone){
   // The public version can reopen offline. The owner-only site must always check access.

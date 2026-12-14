@@ -16,9 +16,9 @@
  <link rel="stylesheet" href="./style.css">
  <link rel="stylesheet" href="./night.css">
  <link rel="stylesheet" href="./voyage.css">
- <link rel="stylesheet" href="./explore.css?v=7">
+ <link rel="stylesheet" href="./explore.css?v=8">
  <link rel="preload" as="image" href="./spiral.webp">
- <script type="module" src="./app.js?v=7"></script>
+ <script type="module" src="./app.js?v=8"></script>
 </head>
 <body>
  <noscript>请开启 JavaScript 以在本机生成星图。</noscript>
@@ -59,6 +59,10 @@
     <button class="actionRow bare" id="shareMap" hidden><i data-icon="link"></i>复制星图链接</button>
     <button class="actionRow bare" id="startPage" hidden><i data-icon="galaxy"></i>回到生成页</button>
     <button class="actionRow bare" id="refresh"><i data-icon="refresh"></i><span>刷新公开收藏</span></button>
+    <div id="mapFiles">
+      <button id="exportMap" class="bare"><i data-icon="saveMap"></i>导出星图</button>
+      <button id="openMap" class="bare"><i data-icon="folder"></i>导入星图</button>
+    </div>
     <label class="switchLabel">自动刷新公开收藏<input type="checkbox" class="switch" id="syncAuto"></label>
     <div class="syncHelp">按主要语言分组。启用后在前台每 30 分钟刷新一次。缓存只保存在这台设备上。</div>
     <div id="stamp"></div><div id="loadStatus" role="status"></div>
@@ -101,7 +105,7 @@
    <div class="list" id="filterRows"></div>
   </div>
   <div id="settings" class="pop glass" hidden>
-   <div class="hrow"><h2>星图设置 <small>V7</small></h2><button data-close class="bare icon" data-icon="close" aria-label="关闭设置"></button></div>
+   <div class="hrow"><h2>星图设置 <small>V8</small></h2><button data-close class="bare icon" data-icon="close" aria-label="关闭设置"></button></div>
    <section class="quotaBox" aria-label="GitHub API 请求额度">
      <div class="quotaLine"><span>GitHub API 剩余</span><b id="quotaTotal">—</b>
        <button class="bare icon" id="quotaRefresh" data-icon="refresh" title="刷新额度" aria-label="刷新额度"></button>
@@ -115,6 +119,7 @@
    <label>仓库名称<input type="checkbox" class="switch" id="labels" checked></label>
    <label>星光与流星<input type="checkbox" class="switch" id="motion" checked></label>
    <div class="line"></div>
+   <label>记住最近读过的项目<input type="checkbox" class="switch" id="rememberReading" checked></label>
    <label>静置两分钟后观星<input type="checkbox" class="switch" id="idle"></label>
    <button id="goQuiet" class="bare"><i data-icon="moon"></i>进入观星模式</button>
    <p>金环标记自己的仓库。星光亮度随 Star 数变化，悬停显示分组与相邻项目。进入轨道后再点星球，就能阅读项目介绍。</p>
@@ -128,9 +133,15 @@
   <button id="scope" class="glass chip" hidden><i></i><span></span><i data-icon="close"></i></button>
   <section class="glass panel" id="catalog" hidden aria-label="星表">
    <div class="hrow"><h2>星表 <small id="total"></small></h2><button class="bare icon" data-close data-icon="close" aria-label="关闭星表"></button></div>
-   <div class="field"><i data-icon="search"></i><input type="search" placeholder="搜索星表" maxlength="100" autocomplete="off" id="listSearch" aria-label="搜索星表"></div>
+   <div id="shelves" role="group" aria-label="阅读清单">
+     <button data-shelf="all" class="bare" aria-pressed="true">全部</button>
+     <button data-shelf="later" class="bare" aria-pressed="false">稍后读 <span></span></button>
+     <button data-shelf="recent" class="bare" aria-pressed="false">最近读过 <span></span></button>
+   </div>
+   <div class="field"><i data-icon="search"></i><input type="search" placeholder="搜项目或用途，如「终端 Rust」" maxlength="100" autocomplete="off" id="listSearch" aria-label="搜索星表"></div>
    <div class="sorters">
     <label><select id="groupSelect" aria-label="选择分组"></select><i data-icon="down"></i></label>
+    <button class="bare" id="clearRecent" hidden>清空最近阅读</button>
     <label><select id="order" aria-label="排序方式"><option value="new">最近收藏</option><option value="popular">Star 数</option><option value="old">最早收藏</option><option value="abc">名称 A–Z</option></select><i data-icon="down"></i></label>
    </div>
    <div class="list" id="catalogRows"></div>
@@ -138,7 +149,7 @@
   <section id="detail" class="panel glass" hidden aria-label="仓库详情">
    <div class="hrow">
     <button class="bare return" id="back" hidden><i data-icon="list"></i>返回星表</button>
-    <div id="tag"></div><button class="bare icon" data-close data-icon="close" aria-label="关闭仓库详情"></button>
+    <div id="tag"></div><button id="orbitSave" class="bare icon saveStar" aria-label="加入稍后读" aria-pressed="false" title="加入稍后读" data-icon="bookmark"></button><button class="bare icon" data-close data-icon="close" aria-label="关闭仓库详情"></button>
    </div>
    <div id="info"></div>
    <div class="actions">
@@ -183,6 +194,7 @@
     <div id="recording" hidden><div class="recordLine"><span id="stage"></span><button class="bare" id="halt">取消生成</button></div><progress max="1" value="0"></progress></div>
     <div id="filmStatus" role="status"></div>
   </dialog>
+  <input id="mapInput" type="file" accept=".json,application/json" aria-label="打开本机星图文件" hidden>
   <dialog id="welcome" aria-labelledby="welcomeTitle">
     <div class="portalTop">
       <div class="portalLogo"><img src="./mark.svg" alt="" width="46" height="46"><span>星屿</span><em>SIDERA</em></div>
@@ -198,9 +210,12 @@
         <button type="submit" id="createMap">生成星图<i data-icon="go"></i></button>
       </form>
       <div id="beginStatus" role="status"></div>
+      <div id="standby" hidden><span id="waitForQuota"></span><button class="bare" id="stopWaiting">取消</button></div>
       <div class="gatewayLinks">
         <button class="bare" id="sampleMap"><i data-icon="orbit"></i>先逛逛 XVSHIFU 的星空</button>
         <button class="bare" id="resumeMap" hidden></button>
+        <button class="bare" id="importMap"><i data-icon="folder"></i>导入星图</button>
+        <button class="bare" id="showBatch" hidden></button>
         <button class="bare" id="abortMap" hidden>取消加载</button>
       </div>
     </div>
@@ -217,6 +232,7 @@
     <article id="readerPanel">
       <div class="logTop">
         <i data-icon="book"></i><b id="logTitle"></b>
+        <button class="icon bare saveStar" id="saveStar" aria-pressed="false" title="加入稍后读" aria-label="加入稍后读" data-icon="bookmark"></button>
         <button class="icon bare" id="shareProject" title="复制项目阅读链接" aria-label="复制项目阅读链接" hidden data-icon="link"></button>
         <button class="icon bare" id="closeReader" aria-label="关闭项目介绍" data-icon="close"></button>
       </div>
@@ -228,10 +244,19 @@
           </div>
           <a id="readOrigin" rel="noopener noreferrer" target="_blank">阅读原文<i data-icon="external"></i></a>
         </div>
+        <div id="readingNotice" hidden></div>
         <section id="quickView" aria-label="项目速览">
           <p id="description" dir="auto"></p>
           <dl id="findings"></dl>
-          <div id="method"></div>
+          <div class="proofLine">
+            <div id="method"></div>
+            <button id="showProof" class="bare" aria-expanded="false" aria-controls="sources" hidden>查看依据</button>
+          </div>
+          <div id="sources" hidden></div>
+          <div id="deepTools" hidden>
+            <button id="distill" class="bare"><i data-icon="glint"></i>本机 AI 精读</button>
+            <div id="aiNotes" role="status"></div>
+          </div>
           <div id="languageTools">
             <button id="translateDoc" class="bare" hidden></button>
             <p id="translation" role="status" hidden></p>
@@ -250,6 +275,7 @@
         <section id="relatedDoc"></section>
       </div>
       <div class="docFoot">
+        <div id="readerFeedback" hidden role="status"></div>
         <a id="openOrigin" class="primary" target="_blank" rel="noopener noreferrer"><i data-icon="github"></i>在 GitHub 打开项目<i data-icon="external"></i></a>
       </div>
     </article>

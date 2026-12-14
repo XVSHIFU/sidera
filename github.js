@@ -3,10 +3,19 @@ import {observeQuota,quota,limitMessage} from './quota.js';
 export {limitMessage};
 const base='https://api.github.com/';
 const slug=/^[a-z0-9][a-z0-9-]*\/[\w.-]+$/i;
-export const validRepo=id=>slug.test(id)&&!['.','..'].includes(id.split('/')[1]);
+export const validRepo=id=>typeof id==='string'&&id.length<=140&&slug.test(id)&&!['.','..'].includes(id.split('/')[1]);
 export function loginName(value){
   const n=value.trim().replace(/^@/,'');
   return /^[a-z0-9]([a-z0-9-]{0,37}[a-z0-9])?$/i.test(n)&&!n.includes('--')?n:'';
+}
+export function retryTime(response,now=Date.now()){
+  const wait=Number(response.headers.get('retry-after'));
+  const primary=response.headers.get('x-ratelimit-remaining')==='0';
+  const reset=primary?Number(response.headers.get('x-ratelimit-reset'))*1000:0;
+  return Math.max(reset>now?reset:0,wait>0?now+wait*1000:0)||now+60000;
+}
+function limited(message,retryAt){
+  return Object.assign(Error(message),{limited:true,retryAt});
 }
 async function request(path,media,signal){
   let response;
@@ -14,7 +23,7 @@ async function request(path,media,signal){
     response=await fetch(base+path,{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal,headers:{Accept:'application/vnd.github.'+media+'+json'}});
   }catch(err){
     if(signal.aborted)throw err;
-    throw Error('连接不上 GitHub。请检查网络后重试。');
+    throw Object.assign(Error('连接不上 GitHub。请检查网络后重试。'),{transient:true});
   }
   observeQuota(response);
   if(response.status===403||response.status===429){
@@ -22,9 +31,9 @@ async function request(path,media,signal){
       const info=await response.json().catch(()=>({}));
       if(!/rate limit|abuse detection/i.test(info?.message))throw Error('GitHub 拒绝了这次访问，请检查项目的公开状态。');
     }
-    throw Error(limitMessage(response));
+    throw limited(limitMessage(response),retryTime(response));
   }
-  if(response.status!==404&&!response.ok)throw Error('GitHub 暂时无法提供数据，请稍后再试。');
+  if(response.status!==404&&!response.ok)throw Object.assign(Error('GitHub 暂时无法提供数据，请稍后再试。'),{transient:[502,503,504].includes(response.status)&&!response.headers.has('retry-after')});
   return response;
 }
 export function unpack(item,sets=[]){
@@ -34,6 +43,18 @@ export function unpack(item,sets=[]){
   const meta={branch:r.default_branch||'',created:date(r.created_at),pushed:date(r.pushed_at),license:r.license?.spdx_id||'',fork:!!r.fork};
   return [r.full_name,Number(r.stargazers_count)||0,Number(r.forks_count)||0,r.language||'',sets,(r.description||'').slice(0,750),date(item.starred_at),!!r.archived,Array.isArray(r.topics)?r.topics.slice(0,24):[],meta];
 }
+async function starPage(url,signal){
+  try{return await request(url,'star',signal)}
+  catch(e){
+    if(!e.transient||signal.aborted||globalThis.navigator?.onLine===false)throw e;
+    await new Promise((resolve,reject)=>{
+      const abort=()=>{clearTimeout(timer);reject(signal.reason)};
+      const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve()},850);
+      signal.addEventListener('abort',abort,{once:true});
+    });
+    return request(url,'star',signal);
+  }
+}
 export async function fetchStars(login,signal,progress=()=>{},resume=null){
   if(!loginName(login))throw Error('请填写有效的 GitHub 用户名。');
   const items=new Map((resume?.rows||[]).map(r=>[r[0].toLowerCase(),r]));
@@ -42,7 +63,7 @@ export async function fetchStars(login,signal,progress=()=>{},resume=null){
   for(;;){
     let response,data;
     try{
-      response=await request('users/'+encodeURIComponent(login)+'/starred?per_page=100&page='+page+'&sort=created&direction=desc','star',signal);
+      response=await starPage('users/'+encodeURIComponent(login)+'/starred?per_page=100&page='+page+'&sort=created&direction=desc',signal);
       if(response.status===404)throw Error('找不到这个 GitHub 用户，请检查用户名。');
       data=await response.json();
       if(!Array.isArray(data))throw Error('无法解析 GitHub 返回的收藏。');
@@ -56,8 +77,10 @@ export async function fetchStars(login,signal,progress=()=>{},resume=null){
     }
     const link=response.headers.get('link')||'';
     last=Number(link.match(/[?&]page=(\d+)[^>]*>;\s*rel="last"/)?.[1])||last;
-    progress(items.size,page,last);
-    if(data.length<100||!link.includes('rel="next"'))break;
+    const more=data.length>=100&&link.includes('rel="next"');
+    const next=page+1;
+    progress(items.size,page,last,more?()=>({rows:[...items.values()],page:next}):null);
+    if(!more)break;
     page++;
     if(response.headers.get('x-ratelimit-remaining')==='0')return partial(limitMessage(response));
   }

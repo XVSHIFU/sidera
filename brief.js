@@ -1,6 +1,33 @@
+import {inspect} from './study.js';
 // A small local reading guide. Classify the author's lead, never the install
 // instructions or a list of dependencies. Hide fields with no supporting text.
 const profiles=[
+  [/\b(?:vector (?:search|database|store)|embedding database)\b|向量数据库/i,
+   '向量检索工具','根据内容的相似程度查找相关数据。','要给搜索或问答系统接入相似度检索的开发者。'],
+  [/\b(?:local.first|self.hosted|personal) (?:knowledge base|knowledge management)|知识库管理/i,
+   '管理知识库的工具','把文档和资料整理到可以反复查阅的知识库中。','需要积累资料和反复查阅文档的个人或团队。'],
+  [/\b(?:workflow automation|automate (?:your )?workflows|automation platform)\b|工作流自动化/i,
+   '工作流自动化工具','将重复执行的操作串成可以多次运行的流程。','需要在多个工具之间反复处理同类任务的人。'],
+  [/\b(?:screen recorder|screen recording (?:software|app|tool))\b|录屏工具/i,
+   '屏幕录制工具','把屏幕上的操作过程录成视频。','制作演示、教程或问题复现视频的人。'],
+  [/\b(?:text.to.speech|speech synthesis)\b|语音合成/i,
+   '语音合成工具','把输入的文字转换成语音。','制作有声内容或开发语音应用的人。'],
+  [/\b(?:speech.to.text|audio transcription|speech recognition)\b|语音转写/i,
+   '语音转写工具','把语音内容整理成文字。','需要整理录音、字幕或会议内容的人。'],
+  [/\b(?:diagramming|data visualization|visualization library|charting library)\b|数据可视化/i,
+   '数据可视化工具','以图形展示数据之间的关系。','需要用图形解释数据的人。'],
+  [/\b(?:API (?:testing|development) (?:tool|platform)|HTTP client)\b|接口调试工具/i,
+   'HTTP 接口工具','向接口发送请求并查看响应。','需要接入或测试网络接口的开发者。'],
+  [/\b(?:virtual whiteboard|infinite canvas|whiteboard app)\b|在线白板/i,
+   '数字白板','在画布上组织图形和想法。','需要梳理思路、讲解流程或交流设计的人。'],
+  [/\b(?:agentic|AI.powered|AI) search engine\b|智能搜索引擎/i,
+   'AI 搜索工具','通过提问检索和整理相关信息。','需要围绕一个问题查找资料的人。'],
+  [/\b(?:object storage|file synchroni[sz]ation|file sync tool)\b|文件同步工具/i,
+   '管理文件的工具','','需要在多个环境中管理文件的人。'],
+  [/\b(?:large language model|LLM) (?:inference|serving)|\b(?:serving|run) (?:large language models|LLMs) locally/i,
+   '运行大语言模型的工具','加载语言模型并生成输出。','需要部署语言模型的开发者。'],
+  [/\b(?:linux distribution|linux distro)\b/i,
+   'Linux 发行版','把系统组件和常用软件组合成一套 Linux 环境。','想尝试不同 Linux 工作环境的人。'],
   [/curated (?:list|collection)|collection of (?:articles|projects|resources)|curates? open.source projects|精选.{1,12}(?:资源|清单)/i,
    '按主题整理的资源清单','可以从同一份目录查找项目和参考资料。','想比较同类项目、寻找入门资料的人。'],
   [/design vocabulary for (?:your )?coding agent|design skills? for/i,
@@ -21,7 +48,9 @@ const profiles=[
    'Markdown 编辑器','用纯文本编写带有标题、列表等格式的文档。','经常写技术文章、笔记或项目文档的人。'],
   [/note[- ]taking|note[- ]?book app|笔记(?:应用|软件|工具)/i,
    '用来记录和整理笔记的应用','把零散的想法和资料存放到一起，方便以后查阅。','需要长期积累个人笔记的人。'],
-  [/\b(?:code editor|integrated development environment|IDE)\b|集成开发环境/i,
+  [/\bcode editor\b|代码编辑器/i,
+   '代码编辑器','可以在同一处阅读和修改源代码。','日常需要阅读、修改代码的开发者。'],
+  [/\b(?:integrated development environment|IDE)\b|集成开发环境/i,
    '集成开发环境','在同一个工作区里编辑和管理项目代码。','希望把常用开发工具集中在一起的程序员。'],
   [/terminal emulator|cross.platform terminal|SSH workspace|终端模拟器/i,
    '终端工具','在终端里运行命令，管理命令行工作环境。','经常使用命令行的开发者和运维人员。'],
@@ -61,6 +90,23 @@ const profiles=[
    'AI 应用开发工具包','把模型或智能体能力接到自己的应用里。','正在开发 AI 应用的程序员。']
 ];
 const features=[
+  [/code editing|edit source code/i,'编辑代码'],
+  [/code (?:editing, )?navigation|navigate (?:through |your )?(?:the )?(?:code|project)/i,'在代码间跳转'],
+  [/lightweight debugging|built.in debugg(?:er|ing)|interactive debugging/i,'调试程序'],
+  [/multi(?:ple|[- ])(?:device|platform) sync|syncs? files (?:between|across)/i,'在不同设备间同步文件'],
+  [/syntax highlighting/i,'高亮显示代码语法'],
+  [/real.time collaboration|collaborative editing/i,'多人实时协作编辑'],
+  [/version history/i,'回看历史版本'],
+  [/optical character recognition|extracts? text from images/i,'从图片中识别文字'],
+  [/automatically transcribe|transcribes? audio/i,'把音频转成文字'],
+  [/drag.and.drop/i,'通过拖放操作'],
+  [/runs? (?:entirely )?(?:in (?:your |the )?browser|client.side)/i,'直接在浏览器中运行'],
+  [/streaming responses|stream tokens/i,'逐步显示模型输出'],
+  [/semantic search/i,'按语义查找相关内容'],
+  [/real.time monitoring/i,'实时监控运行状态'],
+  [/interactive (?:demos?|examples?)/i,'运行交互式示例'],
+  [/convert(?:s|ing)? (?:images|image files)/i,'转换图片格式'],
+  [/automatic backups?|automated backups?/i,'自动备份数据'],
   [/understands? (?:your |the )?(?:codebase|code base)|explores? (?:your |the )?codebase/i,'理解项目代码'],
   [/edits? (?:your )?files|modif(?:y|ies) files/i,'修改文件'],
   [/(?:runs?|executes?) (?:shell |terminal )?commands/i,'执行命令'],
@@ -89,17 +135,18 @@ function candidate(s){
     !/^[^a-z\u3400-\u9fff]*v?\d+\.\d+/i.test(s)&&!/(?:\|| \u00b7 ).*(?:\|| \u00b7 )/.test(s);
 }
 export function overview(n,sections=[],curated=''){
-  const lead=sections.filter((s,i)=>(!i||/intro|feature|what is|overview|capabilities|about|highlights|功能|介绍|特色|简介|特性|亮点|概览|用途|场景/i.test(s.title))&&
-    !/install|quick start|building from|contributing|安装|部署|快速开始|更新日志/i.test(s.title))
-    .flatMap(s=>s.lines).filter(candidate);
+  const {positive,proof,context}=inspect(n,sections);
+  const lead=positive.filter(p=>p.section>=0&&candidate(p.text)).map(p=>p.text);
   const desc=(n.desc||'').trim();
-  const src=[desc,...lead].filter(Boolean);
-  const subject=src.filter(line=>!/\b(?:isn.t|not a|doesn.t|do not|no longer)\b/i.test(line)).slice(0,4);
+  const src=positive.map(p=>p.text).filter(candidate);
+  const subject=positive.filter(p=>p.lead||p.product||/intro|what is|overview|about|简介|介绍|概述/i.test(p.title))
+    .map(p=>p.text).filter(line=>!/\b(?:isn.t|not a|doesn.t|do not|no longer|alternative to|inspired by|unlike)\b/i.test(line)&&candidate(line));
   const profile=subject.map(line=>profiles.find(([re])=>re.test(line))).find(Boolean);
   const chinese=src.flatMap(s=>s.split(/(?<=[。！？])\s*/)).filter(s=>zh(s)&&candidate(s)&&(s.match(/[\u3400-\u9fff]/g)||[]).length>=7);
   const first=chinese.find(s=>!s.endsWith('…')&&!/^(?:适合|面向|适用于)/.test(s))||chinese[0]||'';
   const english=([...lead,desc].find(s=>!zh(s)&&candidate(s)&&s.length>=26&&/[a-z]{3} [a-z]{2}/i.test(s))||'').slice(0,430);
-  const info=src.slice(0,9).filter(line=>!/\b(?:not|no|never|without|cannot|unsupported|planned|coming soon|doesn.t|won.t)\b/i.test(line)).join(' ');
+  const info=src.slice(0,14).filter(line=>!/\b(?:not|no|never|without|cannot|unsupported|planned|coming soon|doesn.t|won.t)\b/i.test(line)).join(' ');
+  const conversion=info.match(/\bconvert(?:s|ing)? (Markdown|HTML|JPE?G|PNG|WebP|SVG|CSV|JSON|YAML|PDF|DOCX|XML|text)(?: files?)? (?:to|into) (Markdown|HTML|JPE?G|PNG|WebP|SVG|CSV|JSON|YAML|PDF|DOCX|XML|text)\b/i);
   const terminal=/\b(?:terminal|TUI|CLI)\b/i.test(info);
   const coding=profile?.[1]==='AI 编程助手';
   const actions=features.filter(([match])=>match.test(info)).map(([,value])=>value);
@@ -109,6 +156,10 @@ export function overview(n,sections=[],curated=''){
     what=line;use=rest.join('');
   }
   if(!what&&first)what=concise(first);
+  if(!what&&conversion){
+    what=n.name+' 是一款'+(terminal?'命令行':'文件')+'转换工具。';
+    use='把 '+conversion[1]+' 转换为 '+conversion[2]+'。';
+  }
   if(!what&&profile){
     const tool=profile[1];
     let prefix=/^(?:一|按主题)/.test(tool)?'':/资料|指南|源码/.test(tool)?'一份':'一款';
@@ -133,14 +184,29 @@ export function overview(n,sections=[],curated=''){
     }
   }
   if(!use&&profile&&!curated)use=profile[2];
+  if(!use&&!curated){
+    const exact=proof.find(p=>p.features&&!p.caveat&&p.text!==what&&p.text!==english&&p.text!==desc);
+    if(exact){
+      const sentence=exact.text.split(/(?<=[.!?])\s+/).find(s=>s.length<210&&s.length>=21);
+      if(sentence)use=sentence;
+    }
+  }
   who=audience?concise(audience):profile?.[3]||'';
   if(!audience&&coding&&terminal){
     who=/\b(?:CI|continuous integration)\b/i.test(info)?
       '在终端写代码，或想把编程任务接入持续集成（CI）流程的开发者。':
       '习惯在终端里阅读和修改代码的开发者。';
   }
+  const audienceWords=[
+    [/designers?/,'设计师'],[/students?/,'学生'],[/researchers?/,'研究人员'],[/(?:developers?|programmers?)/,'开发者'],
+    [/teachers?|educators?/,'教师'],[/writers?|authors?/,'写作者'],[/data scientists?/,'数据科学家'],[/beginners?/,'初学者']
+  ];
+  const stated=info.match(/\b(?:built|designed|intended|ideal|created|made) for ([^.!?;]{3,85})/i)?.[1]?.toLowerCase();
+  const direct=stated?audienceWords.filter(([re])=>re.test(stated)).map(([,name])=>name):[];
+  if(!audience&&direct.length)who=direct.join('、')+'。';
   if(english&&what===english)fallback=true;
-  return {what,use,who,english,fallback};
+  return {what,use,who,english,fallback,proof,context,inferred:!!who&&!audience&&!direct.length};
+
 }
 
 // Translation stays on this device. A language pack is only downloaded on a click.

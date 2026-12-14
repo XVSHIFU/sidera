@@ -13,7 +13,7 @@ const clean=s=>s
  .replace(/&(?:nbsp|ensp|emsp);/g,' ').replace(/&amp;/g,'&')
  .replace(/[\s·|／•—–-]+$/,'').replace(/\s+/g,' ').trim();
 const skip=/^(?:[^a-z0-9\u3400-\u9fff]*)(?:donate|sponsors?|contents?|table of contents|contributors?|license|badges?|links|star history|changelog|acknowledg|contributing|screenshots?|quick links|中文文档|目录|赞助|致谢|贡献|更新记录|许可证|友情链接|项目截图|免责声明)/i;
-const priority=/features?|highlights?|what is|capabilities|introduction|how it works|overview|about|why|功能|介绍|特色|简介|特性|亮点|可以|概览|用途|原理|场景/i;
+const priority=/limitations?|known issues|use cases?|who is|audience|已知问题|局限|适用|features?|highlights?|what is|capabilities|introduction|how it works|overview|about|why|功能|介绍|特色|简介|特性|亮点|可以|概览|用途|原理|场景/i;
 export function extract(raw){
   const sections=[{title:'',lines:[]}];
   let fence='',current=sections[0];
@@ -63,5 +63,5 @@ export function extract(raw){
   const found=sections.filter(x=>x.lines.length&&!skip.test(x.title));
   if(!found.length)return [];
   const rest=found.slice(1).sort((a,b)=>Number(priority.test(b.title))-Number(priority.test(a.title)));
-  return [found[0],...rest.slice(0,3)].map((x,i)=>({title:x.title,lines:x.lines.slice(0,i===0?3:5)}));
+  return [found[0],...rest.slice(0,5)].map((x,i)=>({title:x.title,lines:x.lines.slice(0,i===0?4:6)}));
 }

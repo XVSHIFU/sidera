@@ -1,3 +1,4 @@
+import {relations} from './discovery.js';
 import {homeView,camera} from './orbits.js';
 import {Cosmos} from './deep.js';
 import {orbit,world,prepareWorlds} from './art.js';
@@ -93,6 +94,7 @@ export class Sky{
     else{this.landing=null;this.approach=to}
   }
   setMap(map){
+    this.nearby=new WeakMap();
     this.ordered=map.ordered;this.stars=map.nodes;this.edges=map.edges;
     this.selected=null;this.filter=-1;this.hover(null);this.layout();
     this.go(homeView(),0);
@@ -209,13 +211,8 @@ export class Sky{
   }
   relate(n){
     if(!n)return [];
-    const consider=[];
-    for(const m of this.stars){
-      if(m===n)continue;
-      const shared=n.topics.filter(t=>m.topics.includes(t)),author=m.owner===n.owner,group=m.sets.some(g=>n.sets.includes(g)),language=!!n.lang&&n.lang===m.lang;
-      if(shared.length||author||group&&language)consider.push({n:m,why:author?'同一作者':shared.length?'共同主题 · '+shared[0]:'同组 · '+n.lang,score:4*author+3*shared.length+2*group+language})
-    }
-    return consider.sort((a,b)=>b.score-a.score||b.n.stars-a.n.stars).slice(0,4);
+    if(!this.nearby.has(n))this.nearby.set(n,relations(n,this.stars));
+    return this.nearby.get(n);
   }
   change(flag,value){this.opts[flag]=value;this.dirty=true}
   frame(now){

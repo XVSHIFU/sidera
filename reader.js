@@ -1,8 +1,8 @@
-import {readProject} from './doc-cache.js';
-import {overview,translatorStatus,translateLead} from './brief.js';
+import {readProject} from './doc-cache.js?v=8';
+import {distill,canDistill,translateParagraphs} from './study.js';
+import {overview,translatorStatus,translateLead} from './brief.js?v=8';
 import {number} from './atlas.js';
 import {constellation,distance} from './celestial.js';
-import {icon} from './icons.js';
 const $=id=>document.getElementById(id);
 const make=(tag,name,str='')=>{const el=document.createElement(tag);el.className=name;el.textContent=str;return el};
 const date=ts=>ts?new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ts)):'';
@@ -21,7 +21,7 @@ export function installReader({sky,select,pause,get,share,signal,onClose}){
     sections.forEach(({title,lines},i)=>{
       const group=make('section','passage');
       if(title)group.append(make('h3','passageTitle',title));
-      for(const s of lines){const p=make('p','',s);p.dir='auto';group.append(p)}
+      for(const s of lines){const p=make('p','original',s);p.dir='auto';group.append(p)}
       area.append(group);
     });
   }
@@ -37,6 +37,60 @@ export function installReader({sky,select,pause,get,share,signal,onClose}){
   $('briefTab').onclick=()=>view(true);
   $('docTab').onclick=()=>view(false);
 
+  function sources(brief,task){
+    const proof=$('sources'),button=$('showProof'),ai=$('deepTools'),distillButton=$('distill'),notes=$('aiNotes');
+    proof.hidden=true;proof.replaceChildren();
+    button.hidden=brief.proof.length===0;
+    button.textContent='查看依据';button.setAttribute('aria-expanded','false');
+    button.onclick=()=>{
+      proof.hidden=!proof.hidden;button.textContent=proof.hidden?'查看依据':'收起依据';
+      button.setAttribute('aria-expanded',String(!proof.hidden));
+    };
+    for(const record of brief.proof){
+      const row=make('figure',record.caveat?'caution':'');
+      const from=record.section<0?'仓库简介':'README'+(record.title?' · '+record.title:'');
+      const label=(record.caveat?'注意事项 · ':'')+from;
+      const title=make('figcaption','',label);
+      if(record.section>=0){
+        const link=make('button','bare','定位原文');
+        link.setAttribute('aria-label','定位原文 · '+from+' 第 '+(record.line+1)+' 段');
+        link.onclick=()=>{
+          view(false);
+          const target=area.children[record.section]?.querySelectorAll('p.original')[record.line];
+          if(target){
+            for(const node of area.querySelectorAll('.quoted'))node.classList.remove('quoted');
+            target.classList.add('quoted');target.tabIndex=-1;
+            target.focus({preventScroll:true});
+            page.scrollTop=Math.max(0,page.scrollTop+target.getBoundingClientRect().top-page.getBoundingClientRect().top-96);
+          }
+        };
+        title.append(link);
+      }
+      const quote=make('blockquote','',record.text);quote.dir='auto';
+      row.append(title,quote);proof.append(row);
+    }
+    ai.hidden=true;notes.replaceChildren();distillButton.hidden=false;
+    canDistill(brief.context).then(async ready=>{
+      if(task.signal.aborted||!ready)return;
+      const pack=await translatorStatus();
+      if(task.signal.aborted)return;
+      distillButton.lastChild.textContent=pack==='available'?'本机 AI 精读':'下载语言包并在本机精读';
+      ai.hidden=false;
+      distillButton.onclick=async()=>{
+        distillButton.hidden=true;
+        notes.textContent='正在本机整理 README…';
+        try{
+          const result=await distill(brief.context,task.signal);
+          if(task.signal.aborted)return;
+          notes.replaceChildren(make('strong','','本机 AI 精读 · 请对照原文'),make('p','',result));
+        }catch{
+          if(task.signal.aborted)return;
+          notes.textContent='本机模型暂时不可用，可以查看依据或切换到原文。';
+          distillButton.hidden=false;
+        }
+      };
+    });
+  }
   function explain(n,sections){
     const brief=overview(n,sections,notes[n.id.toLowerCase()]);
     const fields=$('findings');
@@ -44,41 +98,60 @@ export function installReader({sky,select,pause,get,share,signal,onClose}){
     $('description').textContent=brief.what;
     for(const [label,body] of [['能做什么',brief.use],['适合谁',brief.who]])if(body){
       const box=make('div',''),term=make('dt','',label);
+      if(label==='适合谁'&&brief.inferred)term.append(make('small','','按用途推测'));
       box.append(term,make('dd','',body));fields.append(box);
     }
     $('method').textContent=brief.fallback&&!brief.use&&!brief.who?
       (brief.what===n.desc?'作者简介':brief.what===brief.english?'README 原文节选':''):
-      (sections.length?'根据项目资料和 README 在本机整理':'根据项目资料在本机整理');
+      (sections.length?'本机整理 · 项目资料与 README':'本机整理 · 项目资料');
     translationJob?.abort();
+    const task=translationJob=new AbortController();
+    sources(brief,task);
     translated.hidden=true;translate.hidden=true;
-    // Put the optional translation next to the original if the guide is already Chinese.
+    const paragraphs=[...area.querySelectorAll('p.original')].filter(p=>/[a-z]{3,} [a-z]{2}/i.test(p.textContent)&&!/[\u3400-\u9fff]/.test(p.textContent));
     if(brief.fallback)$('quickView').append($('languageTools'));
     else $('sourceView').prepend($('languageTools'));
-    if(!brief.english)return;
-    const task=translationJob=new AbortController();
+    if(!brief.english&&!paragraphs.length)return;
     const translateNow=async()=>{
       if(task.signal.aborted)return;
       translate.hidden=true;translated.hidden=false;
-      translated.textContent='正在本机翻译…';
+      const report=msg=>{if(!task.signal.aborted)translated.textContent=msg};
+      report('正在本机翻译…');
       try{
-        const text=await translateLead(brief.english,task.signal,percent=>{
-          if(!task.signal.aborted&&percent<100)translated.textContent='下载语言包 · '+percent+'%';
-        });
-        if(task.signal.aborted)return;
-        if(brief.fallback){
-          $('description').textContent=text;
-          $('method').textContent='英文简介 · 浏览器在本机翻译';
+        if(paragraphs.length){
+          const lines=await translateParagraphs(paragraphs.map(p=>p.textContent),task.signal,report);
+          if(task.signal.aborted)return;
+          paragraphs.forEach((p,i)=>p.after(make('p','localTranslation',lines[i])));
+          if(brief.fallback&&brief.english){
+            const lead=paragraphs.findIndex(p=>p.textContent===brief.english);
+            if(lead>=0)$('description').textContent=lines[lead];
+          }
           translated.hidden=true;
-        }else translated.textContent=text;
+          $('sourceView').prepend($('languageTools'));
+          translate.hidden=false;translate.textContent='只看原文';
+          translate.onclick=()=>{
+            const hide=translate.textContent==='只看原文';
+            area.querySelectorAll('.localTranslation').forEach(p=>p.hidden=hide);
+            translate.textContent=hide?'显示中文对照':'只看原文';
+          };
+          if(brief.fallback)$('method').textContent='中英对照见 README 摘录';
+        }else{
+          const localized=await translateLead(brief.english,task.signal,p=>report('准备语言包 · '+p+'%'));
+          if(task.signal.aborted)return;
+          if(brief.fallback){
+            $('description').textContent=localized;
+            $('method').textContent='浏览器在本机翻译';translated.hidden=true;
+          }else translated.textContent=localized;
+        }
       }catch{
         if(task.signal.aborted)return;
-        translated.textContent='本机暂时无法翻译，仍可切换到 README 摘录。';
+        translated.textContent='本机暂时无法翻译，仍可阅读原文。';
         translate.hidden=false;
       }
     };
     translatorStatus().then(availability=>{
       if(task.signal.aborted||!['available','downloadable','downloading'].includes(availability))return;
-      translate.textContent=availability==='available'?'在本机翻译英文简介':'下载语言包并翻译英文简介';
+      translate.textContent=(availability==='available'?'在本机翻译':'下载语言包并翻译')+(paragraphs.length?'英文摘录':'英文简介');
       translate.onclick=translateNow;
       if(brief.fallback&&availability==='available')translateNow();
       else translate.hidden=false;
@@ -154,14 +227,15 @@ export function installReader({sky,select,pause,get,share,signal,onClose}){
     const stats=[['Stars',number(n.stars)],['Forks',number(n.forks)],['主要语言',n.lang||'未标注'],
      ['许可证',meta.license&&meta.license!=='NOASSERTION'?meta.license:''],['创建于',date(meta.created)],
      ['上次推送',date(meta.pushed)],['收藏于',date(n.date)],['状态',n.archived?'已归档':meta.fork?'派生仓库':'']];
-    for(const [label,val] of stats)if(val){
+    table.hidden=!!meta.preview;
+    for(const [label,val] of stats)if(val&&!meta.preview){
       const box=make('div','');box.append(make('dt','',label),make('dd','',val));table.append(box)
     }
     const advice=$('relatedDoc'),near=sky.relate(n).slice(0,3);
     advice.hidden=!near.length;advice.replaceChildren(make('h3','','从这里出发'));
     for(const r of near){
       const b=make('button','bare');b.append(make('span','',r.n.id),make('small','',r.why));
-      const arrow=make('i','');arrow.innerHTML=icon('go');b.append(arrow);b.onclick=()=>{close();select(r.n)};advice.append(b)
+      b.onclick=()=>{close();select(r.n)};advice.append(b)
     }
     $('backOrbit').onclick=close;
     $('closeReader').onclick=close;

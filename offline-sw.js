@@ -2,15 +2,15 @@
 // documents never enter this cache. Bump this revision for each shell release.
 const root=self.registration.scope;
 const prefix='sidera-shell:'+root+':';
-const revision=prefix+'7.1';
+const revision=prefix+'8.2';
 const assets=[
-  'index.html','style.css','night.css','voyage.css','explore.css?v=7','app.js?v=7',
+  'index.html','style.css','night.css','voyage.css','explore.css?v=8','app.js?v=8',
   'sky.webp','spiral.webp','body1.webp','body2.webp','body3.webp','body4.webp','mark.svg',
   'fonts/dm-400Regular.woff','fonts/dm-700Bold.woff','fonts/mono.woff','fonts/title.woff',
-  'reader.js?v=7','github.js?v=7','excerpt.js?v=7','brief.js','doc-cache.js','quota.js',
+  'reader.js?v=8','github.js?v=8','excerpt.js?v=8','brief.js?v=8','doc-cache.js?v=8','quota.js',
   'addresses.js','art.js','astrodata.js','atlas.js','audio.js','catalog.js','celestial.js',
   'collections.js','deep.js','icons.js','journey.js','language.js','mode.js','orbits.js',
-  'recap.js','sky.js','worlds.js'
+  'recap.js','sky.js?v=8','worlds.js','discovery.js','study.js','portable.js','icons.js?v=8'
 ].map(path=>new URL(path,root).href);
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(revision);
