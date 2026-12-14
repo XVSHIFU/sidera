@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+ <meta name="referrer" content="no-referrer">
+ <meta name="description" content="输入 GitHub 用户名，把公开收藏变成三维星图。飞往一颗星，阅读项目文档，重温自己的收藏轨迹。">
+ <meta property="og:title" content="星屿 · Sidera">
+ <meta property="og:description" content="把你的 GitHub Stars 连成一片星空。">
+ <meta name="theme-color"  content="#040819">
+
+ <title>星屿 Sidera · 生成你的 GitHub 星空</title>
+ <link rel="icon" href="./mark.svg" type="image/svg+xml">
+ <link rel="preload" as="image" href="./sky.webp">
+ <link rel="preload" href="./fonts/dm-400Regular.woff" as="font" type="font/woff" crossorigin>
+ <link rel="stylesheet" href="./style.css">
+ <link rel="stylesheet" href="./night.css">
+ <link rel="stylesheet" href="./voyage.css">
+ <link rel="stylesheet" href="./explore.css">
+ <link rel="preload" as="image" href="./spiral.webp">
+ <script type="module" src="./app.js"></script>
+</head>
+<body>
+ <noscript>请开启 JavaScript 以在本机生成星图。</noscript>
+ <main class="intro" id="observatory">
+  <div id="nebula"></div>
+  <div id="spirals" aria-hidden="true"></div>
+  <canvas id="cosmos" aria-hidden="true"></canvas>
+  <canvas id="sky" tabindex="0" aria-label="GitHub 收藏星图。拖动旋转，按住 Shift 拖动平移，用方向键平移，按斜杠搜索，用星表浏览所有仓库。"></canvas>
+  <div id="names"></div>
+  <div class="shade"></div>
+  <header>
+   <button class="brand bare" id="home" aria-label="星屿，回到银河" title="回到银河">
+    <img src="./mark.svg" width="48" height="48" alt="">
+    <span class="wordmark">星屿</span><span class="subbrand">GitHub Stars</span>
+   </button>
+   <div class="find" id="find">
+    <button class="mobileSearch icon bare" aria-label="搜索仓库" id="mobileSearch" data-icon="search"></button>
+    <div class="field" id="searchbar">
+     <i data-icon="search"></i><input type="text" id="search" aria-label="搜索仓库、作者或星名" placeholder="搜索仓库、作者或星名" autocomplete="off" spellcheck="false" maxlength="100" role="combobox" aria-controls="results" aria-expanded="false">
+     <kbd>/</kbd>
+     <button class="close icon bare" id="endSearch" aria-label="关闭搜索" data-icon="close"></button>
+    </div>
+    <div class="glass pop" id="searchPop" hidden><div class="eyebrow" id="matches"></div><div class="list" id="results" role="listbox"></div></div>
+   </div>
+   <div class="tools">
+    <button id="yearbook" class="bare" title="年度星图与视频导出" aria-label="年度星图与视频导出"><i data-icon="year"></i><span>年度星图</span></button>
+    <button class="icon bare" id="sound" aria-label="开启星空音效" aria-pressed="false" title="开启星空音效"><span class="wave" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></span></button>
+    <button class="icon bare" id="expand" aria-label="全屏" title="全屏" data-icon="full"></button>
+    <div class="rule"></div>
+    <button class="account bare" id="account" aria-controls="accounts" aria-expanded="false" title="切换 GitHub 账号"><i data-icon="github"></i><span id="handle">XVSHIFU</span><i class="mini" data-icon="down"></i></button>
+   </div>
+  </header>
+  <div id="accounts" class="glass pop" hidden>
+    <h2>切换星空</h2><div id="profiles"></div>
+    <form id="lookup" class="field"><input required id="login" maxlength="39" placeholder="其他 GitHub 用户名" aria-label="输入其他 GitHub 用户名" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="submit" aria-label="载入公开收藏" class="bare loadAccount">载入</button></form>
+    <div class="line"></div>
+    <button class="actionRow bare" id="resumePage" hidden><i data-icon="go"></i>继续加载剩余收藏</button>
+    <button class="actionRow bare" id="shareMap" hidden><i data-icon="link"></i>复制星图链接</button>
+    <button class="actionRow bare" id="startPage" hidden><i data-icon="galaxy"></i>回到生成页</button>
+    <button class="actionRow bare" id="refresh"><i data-icon="refresh"></i><span>刷新公开收藏</span></button>
+    <label class="switchLabel">自动刷新公开收藏<input type="checkbox" class="switch" id="syncAuto"></label>
+    <div class="syncHelp">按主要语言分组。启用后在前台每 30 分钟刷新一次。缓存只保存在这台设备上。</div>
+    <div id="stamp"></div><div id="loadStatus" role="status"></div>
+  </div>
+  <footer>
+   <button class="counts bare" id="groups" aria-controls="filters" aria-expanded="false" title="按主要语言筛选">
+    <span id="rose" aria-hidden="true"></span>
+    <span class="summary"><span class="strong" id="count">0</span><span>颗星</span><span class="middot">·</span><span class="strong" id="groupCount">0</span><span id="unit">个分组</span></span><i data-icon="up" class="mini"></i>
+   </button>
+   <nav class="dock glass" aria-label="探索模式">
+    <button class="bare on" id="mapBtn" aria-pressed="true" title="回到银河"><i data-icon="galaxy"></i>银河</button>
+    <button class="bare" id="earthBtn" title="从地球看星座" aria-pressed="false"><i data-icon="constellation"></i>星座</button>
+    <button class="bare" id="listBtn" aria-pressed="false"><i data-icon="list"></i>星表</button>
+    <div class="rule"></div>
+    <button class="bare" id="rewind" title="按收藏时间回放"><i data-icon="clock"></i>回放</button>
+    <button class="bare" id="tourBtn" aria-pressed="false"><i data-icon="orbit"></i>漫游</button>
+   </nav>
+   <div id="history" class="glass" hidden aria-label="收藏回放">
+    <button class="bare icon" id="historyPlay" aria-label="暂停回放"></button>
+    <div class="historyMain">
+     <div class="historyText"><time id="when"></time><button class="bare" id="which"></button><span id="index"></span></div>
+     <input type="range" min="1" id="seek" value="1" aria-label="按收藏时间浏览">
+    </div>
+    <button class="bare icon" id="exportNow" data-icon="film" title="导出当前回放" aria-label="导出当前回放"></button>
+    <button class="bare icon" id="historyExit" data-icon="close" aria-label="退出回放"></button>
+   </div>
+   <div class="right">
+    <div class="scale glass">
+     <button class="icon bare" id="minus" data-icon="minus" aria-label="缩小" title="缩小"></button>
+     <button class="bare" id="zoom" title="重置缩放">100%</button>
+     <button class="icon bare" id="plus" data-icon="plus" aria-label="放大" title="放大"></button>
+    </div>
+    <button id="quiet" class="icon glass" title="观星 · G" aria-label="进入观星模式" data-icon="moon"></button>
+    <button class="icon glass" id="center" data-icon="fit" aria-label="全景显示全部收藏" title="全景 · 显示全部收藏（0）"></button>
+    <button class="icon glass" id="help" data-icon="settings" aria-label="星图设置与操作说明" title="星图设置与操作说明" aria-controls="settings" aria-expanded="false"></button>
+   </div>
+  </footer>
+  <div id="filters" class="pop glass" hidden>
+   <div class="hrow"><h2>语言分组</h2><button data-close class="bare icon" data-icon="close" aria-label="关闭分组筛选"></button></div>
+   <div class="list" id="filterRows"></div>
+  </div>
+  <div id="settings" class="pop glass" hidden>
+   <div class="hrow"><h2>星图设置 <small>V6</small></h2><button data-close class="bare icon" data-icon="close" aria-label="关闭设置"></button></div>
+   <label>按编程语言着色<input type="checkbox" class="switch" id="spectral"></label>
+   <label>悬停与星座连线<input type="checkbox" class="switch" id="lines" checked></label>
+   <label>仓库名称<input type="checkbox" class="switch" id="labels" checked></label>
+   <label>星光与流星<input type="checkbox" class="switch" id="motion" checked></label>
+   <div class="line"></div>
+   <label>静置两分钟后观星<input type="checkbox" class="switch" id="idle"></label>
+   <button id="goQuiet" class="bare"><i data-icon="moon"></i>进入观星模式</button>
+   <p>金环标记自己的仓库。星光亮度随 Star 数变化，悬停显示分组与相邻项目。进入轨道后再点星球，就能阅读项目介绍。</p>
+   <p>银河采用真实恒星方向和压缩后的距离。星座视角按 J2000 坐标投影。仓库配对、行星外观和银河旋臂为艺术设计。<a class="credit" target="_blank" rel="noopener noreferrer" href="./stars.txt">星表来源</a></p>
+   <p id="renderer"></p>
+   <div class="tips"><span>拖动旋转</span><span>双指缩放或平移</span><span>Shift 拖动平移</span></div>
+   <div class="tips keys"><span><kbd>W S</kbd> 前后</span><span><kbd>A D</kbd> 左右</span><span><kbd>Q E</kbd> 升降</span></div>
+   <div class="tips keys"><span><kbd>0</kbd> 全景</span><span><kbd>空格</kbd> 抵达</span><span><kbd>← →</kbd> 切换</span></div>
+   <div class="tips keys"><span><kbd>/</kbd> 搜索</span><span><kbd>Esc</kbd> 退出</span><span><kbd>G</kbd> 观星</span></div>
+  </div>
+  <button id="scope" class="glass chip" hidden><i></i><span></span><i data-icon="close"></i></button>
+  <section class="glass panel" id="catalog" hidden aria-label="星表">
+   <div class="hrow"><h2>星表 <small id="total"></small></h2><button class="bare icon" data-close data-icon="close" aria-label="关闭星表"></button></div>
+   <div class="field"><i data-icon="search"></i><input type="search" placeholder="搜索星表" maxlength="100" autocomplete="off" id="listSearch" aria-label="搜索星表"></div>
+   <div class="sorters">
+    <label><select id="groupSelect" aria-label="选择分组"></select><i data-icon="down"></i></label>
+    <label><select id="order" aria-label="排序方式"><option value="new">最近收藏</option><option value="popular">Star 数</option><option value="old">最早收藏</option><option value="abc">名称 A–Z</option></select><i data-icon="down"></i></label>
+   </div>
+   <div class="list" id="catalogRows"></div>
+  </section>
+  <section id="detail" class="panel glass" hidden aria-label="仓库详情">
+   <div class="hrow">
+    <button class="bare return" id="back" hidden><i data-icon="list"></i>返回星表</button>
+    <div id="tag"></div><button class="bare icon" data-close data-icon="close" aria-label="关闭仓库详情"></button>
+   </div>
+   <div id="info"></div>
+   <div class="actions">
+    <button class="primary" id="dive" title="深入项目 · 回车"><i data-icon="book"></i>深入项目</button>
+    <a id="visit" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 打开"><i data-icon="github"></i>GitHub</a>
+    <button class="icon" id="copy" data-icon="link" title="复制仓库链接" aria-label="复制仓库链接"></button>
+   </div>
+   <div id="starPlace" hidden></div>
+   <div id="links" hidden></div>
+   <div id="album">
+    <button class="icon bare" id="prev" data-icon="prev" aria-label="上一颗星" title="上一颗星"></button>
+    <button class="bare" id="auto"><i></i><span></span></button>
+    <button class="icon bare" id="next" data-icon="next" aria-label="下一颗星" title="下一颗星"></button>
+   </div>
+   <div class="progress"></div>
+  </section>
+  <div id="regions" class="glass" aria-label="从地球观测" hidden>
+    <button class="bare" aria-pressed="true">北斗七星</button><button class="bare" aria-pressed="false">猎户座</button><button class="bare" aria-pressed="false">仙后座</button>
+  </div>
+  <div id="flight" hidden><span id="flightStar"></span><strong id="destination"></strong>
+    <div class="track"></div><div class="flightControls">
+     <button class="bare icon" aria-label="飞向上一颗星" id="flightPrev" data-icon="prev"></button>
+     <button class="bare" id="skipTrip">直接抵达</button>
+     <button class="bare icon" aria-label="飞向下一颗星" id="flightNext" data-icon="next"></button></div>
+  </div>
+  <div id="planetName" hidden aria-hidden="true"></div>
+  <div id="storyTitle" hidden><span id="storyDate"></span><strong id="storyName"></strong></div>
+  <div id="gazeNotice" hidden>点一下屏幕或按 Esc 返回星图</div>
+  <dialog id="archive" aria-labelledby="bookTitle">
+    <div class="archiveHead"><h2 id="bookTitle">年度星图</h2><div class="picker"><select id="years" aria-label="选择回顾年份"></select><i data-icon="down"></i></div>
+      <button class="icon bare" id="closeBook" data-icon="close" aria-label="关闭回顾"></button></div>
+    <div class="print"><canvas width="1920" height="1080" id="poster" aria-label="收藏星图与月度分布"></canvas>
+      <video id="movie" playsinline controls hidden></video>
+    </div>
+    <div id="annualText"></div>
+    <div id="exportActions">
+      <button id="renderPlay" class="bare"><i data-icon="play"></i><span>预览短片</span></button>
+      <button id="renderPNG" class="bare"><i data-icon="photo"></i>保存星图</button>
+      <button id="renderVideo" class="primary"><i data-icon="film"></i>生成视频</button>
+      <a id="downloadMovie" class="primary" hidden><i data-icon="film"></i><span>保存视频</span></a>
+    </div>
+    <div id="recording" hidden><div class="recordLine"><span id="stage"></span><button class="bare" id="halt">取消生成</button></div><progress max="1" value="0"></progress></div>
+    <div id="filmStatus" role="status"></div>
+  </dialog>
+  <dialog id="welcome" aria-labelledby="welcomeTitle">
+    <div class="portalTop">
+      <div class="portalLogo"><img src="./mark.svg" alt="" width="46" height="46"><span>星屿</span><em>SIDERA</em></div>
+      <a class="sourceLink" href="https://github.com/XVSHIFU/sidera" rel="noopener noreferrer" target="_blank"><i data-icon="github"></i>GitHub<i class="mini" data-icon="external"></i></a>
+    </div>
+    <div class="introCopy">
+      <div class="superline"><span></span>GITHUB STAR ATLAS</div>
+      <h1 id="welcomeTitle" tabindex="-1">把你的收藏<br>连成一片<span>星空</span></h1>
+      <p>输入 GitHub 用户名，探索你收藏的项目。</p>
+      <form id="begin" class="enterField">
+        <i data-icon="github"></i>
+        <input id="username" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="GitHub 用户名" aria-label="GitHub 用户名" maxlength="40" required>
+        <button type="submit" id="createMap">生成星图<i data-icon="go"></i></button>
+      </form>
+      <div id="beginStatus" role="status"></div>
+      <div class="gatewayLinks">
+        <button class="bare" id="sampleMap"><i data-icon="orbit"></i>先逛逛 XVSHIFU 的星空</button>
+        <button class="bare" id="resumeMap" hidden></button>
+        <button class="bare" id="abortMap" hidden>取消加载</button>
+      </div>
+    </div>
+    <div class="orbitLegend" aria-hidden="true"><b></b>织女星<span>VEGA &nbsp; / &nbsp; HIP 91262</span></div>
+    <div class="privacyLine"><i data-icon="shield"></i>仅读取公开收藏，无需登录或 Token</div>
+    <a class="credits" href="./stars.txt" target="_blank" rel="noopener noreferrer">星表来源</a>
+  </dialog>
+  <dialog id="reader" aria-labelledby="logTitle">
+    <button class="backOrbit bare" id="backOrbit"><i data-icon="back"></i>返回轨道</button>
+    <div class="surfaceTitle">
+      <div id="byline"></div><h2 id="heroTitle"></h2>
+      <div class="surfaceGeo"><i data-icon="orbit"></i><span id="bodyLocation"></span></div>
+    </div>
+    <article id="readerPanel">
+      <div class="logTop">
+        <i data-icon="book"></i><b id="logTitle"></b>
+        <button class="icon bare" id="shareProject" title="复制此项目的星图链接" aria-label="复制此项目的星图链接" hidden data-icon="link"></button>
+        <button class="icon bare" id="closeReader" aria-label="关闭项目介绍" data-icon="close"></button>
+      </div>
+      <div id="paper" tabindex="0">
+        <p id="description"></p><div id="keywords"></div>
+        <dl id="projectFacts"></dl>
+        <div class="docHead"><h2>README 摘录</h2><a id="readOrigin" rel="noopener noreferrer" target="_blank">阅读原文<i data-icon="external"></i></a></div>
+        <p id="readState" role="status"></p>
+        <button id="retryDoc" class="bare" hidden>重新读取</button>
+        <div id="passages"></div>
+        <section id="relatedDoc"></section>
+      </div>
+      <div class="docFoot">
+        <a id="openOrigin" class="primary" target="_blank" rel="noopener noreferrer"><i data-icon="github"></i>在 GitHub 打开项目<i data-icon="external"></i></a>
+      </div>
+    </article>
+  </dialog>
+  <button id="unfinished" hidden></button>
+  <div id="hint" hidden></div>
+  <div id="toast" class="glass" role="status" hidden></div>
+  <div id="noStars" hidden></div>
+ </main>
+</body>
+</html>

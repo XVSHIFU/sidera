@@ -1,0 +1,25 @@
+星屿 · 恒星数据与鸣谢
+
+星位和星等取自 d3-celestial 的 stars.6.json。恒星名称和星座线取自 starnames.cn.json、starnames.json 和 constellations.lines.json。
+https://github.com/ofrohn/d3-celestial/tree/master/data
+
+距离由 HIP 编号交叉匹配，取自 isene/starmap 的 stars.csv。源自 Yale Bright Star Catalogue 及 ESA 的 Hipparcos and Tycho Catalogues，视差不可靠或缺失的恒星不标注距离。
+https://github.com/isene/starmap/blob/master/data/README.md
+https://cdsarc.cds.unistra.fr/viz-bin/cat/I/239
+https://vizier.cfa.harvard.edu/ftp/cats/more/HIP/cdroms/docs/vol1/sect1_05.pdf
+
+地球视角按 J2000 赤经和赤纬投影，未按所在地和当前时刻校正。银河视角将恒星距离按对数压缩。银河旋臂、仓库对应关系、行星外观、星环和卫星均为艺术设计。
+
+D3-Celestial
+Copyright (c) 2015, Olaf Frohn
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

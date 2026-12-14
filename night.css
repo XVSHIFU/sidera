@@ -1,0 +1,101 @@
+#yearbook{padding:8px 13px;white-space:nowrap;font-size:.9rem;border:1px solid #dfc29540;border-radius:23px;color:#ffe2aa;background:#ffcf8109;margin-right:7px}
+#yearbook i{width:18px;height:18px}
+#yearbook:hover,#goQuiet:hover{background:#f4c68118}
+.repoLabel.personal{color:#fff0cf}
+.switchLabel{display:flex;align-items:center;justify-content:space-between;padding:7px 0;font-size:.89rem;gap:15px}
+#goQuiet{width:100%;height:41px;color:var(--gold);border:1px solid #ffdb9426;border-radius:12px;font-size:.91rem;margin:10px 0}
+#settings .tips{font-size:.79rem}
+#renderer{font-size:.8rem}
+.lang:before{background:var(--tone,var(--accent))}
+#links{margin:17px 0 6px}
+#links .related{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;text-align:left;font-size:.91rem;height:34px}
+.related span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f6f9ff}
+.related small{color:var(--dim);font-size:.79rem;flex:none;max-width:56%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.related:hover span{color:var(--gold)}
+#links .smallinfo{margin:0 0 5px}
+#links .related:nth-child(n+4){display:none}
+#yearbook:focus-visible,.related:focus-visible{outline:1px solid var(--gold)}
+main>*:is(header,footer,.shade,#names,#scope){transition:opacity .6s}
+main.gazing>*:is(header,footer,.shade,#names,#scope,#noStars,#hint){opacity:0;visibility:hidden;pointer-events:none}
+main.gazing #sky{cursor:none}
+#gazeNotice,#storyTitle{position:absolute;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none;z-index:3;text-shadow:0 1px 8px #000,0 0 10px #010616}
+#gazeNotice{bottom:9%;font-size:.93rem;width:100%;animation:depart 3.5s ease-out forwards}
+@keyframes depart{0%{opacity:0}18%,63%{opacity:1}100%{opacity:0}}
+#storyTitle{bottom:calc(var(--btm) + 88px + env(safe-area-inset-bottom));max-width:80vw}
+#storyTitle span{font:.84rem Mono,var(--body);letter-spacing:.1em;color:var(--gold)}
+#storyTitle strong{display:block;font-size:1.24rem;max-width:88vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+main.story #names,main.story .right,main.story .counts{opacity:0;pointer-events:none;visibility:hidden}
+main.story #history{width:clamp(500px,48vw,810px)}
+main.story #which{font-size:.82rem;color:var(--soft)}
+#history #exportNow{color:var(--gold)}
+#archive{color:#f5f8ff;padding:20px 23px;border:1px solid #afc0f036;border-radius:25px;background:linear-gradient(135deg,#13203af7,#070d1dfa);box-shadow:0 40px 120px #0009;width:min(910px,calc(100vw - 48px),calc(143vh - 255px));max-height:94dvh;min-width:min(340px,96vw);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#archive[open]{animation:appear .22s ease-out}
+#archive::backdrop{background:#010410a8;backdrop-filter:blur(10px)}
+.archiveHead,#exportActions,.recordLine{display:flex;align-items:center;gap:14px}
+.archiveHead{margin-bottom:14px}
+.archiveHead h2{font-size:1.18rem}
+.picker{position:relative}
+#years{padding:5px 28px 5px 12px;font-size:.91rem;border:1px solid var(--line);border-radius:12px;background:#151f35}
+.picker i{position:absolute;right:8px;top:9px;width:15px;height:15px;pointer-events:none}
+#closeBook{margin-left:auto;width:35px;height:35px}
+.print{width:100%;border-radius:15px;overflow:hidden;background:#020512;aspect-ratio:16/9}
+#poster,#movie{display:block;width:100%;height:100%;object-fit:contain}
+#annualText{color:#d5def1;margin:12px 0 16px;font-size:.935rem;line-height:1.63;overflow-wrap:anywhere}
+#filmStatus{color:#b3c1dd;margin-top:12px;font-size:.825rem}
+#filmStatus:empty{display:none}
+#exportActions button,#exportActions a{font-size:.91rem;border-radius:13px;padding:10px 15px;white-space:nowrap;gap:8px}
+#exportActions button.bare{background:#d9e2ff0b;border:1px solid var(--line)}
+#exportActions .primary{flex:none;min-width:132px;margin-left:auto}
+#exportActions i{width:18px;height:18px}
+#exportActions button.bare:hover{background:#c3ceff21}
+.recordLine{justify-content:space-between;color:var(--soft);font-size:.9rem}
+#recording progress{appearance:none;display:block;width:100%;border:none;margin-top:12px;accent-color:var(--gold);height:4px}
+#recording progress::-webkit-progress-bar{background:#25314a}
+#recording progress::-webkit-progress-value{background:var(--gold)}
+#halt{color:var(--gold)}
+@media (max-width:1180px){
+ #yearbook span{display:none}
+ #yearbook{width:38px;height:38px;padding:0;border-color:transparent;background:transparent;margin:0}
+}
+@media (min-width:931px) and (max-width:1080px){.right{gap:5px}.right .icon.glass{width:36px;height:36px}.dock button{padding:0 12px}}
+@media (max-width:890px){
+ #expand{display:none}
+}
+@media(max-width:740px){
+ #yearbook{width:34px}
+ #archive{width:calc(100vw - 18px);padding:15px 12px;border-radius:18px;min-width:0;max-width:none}
+ .archiveHead h2{font-size:1.04rem}
+ .archiveHead{gap:10px}
+ #exportActions{gap:7px;justify-content:space-around}
+ #exportActions button,#exportActions a{font-size:.82rem;padding:10px 8px;gap:5px;min-width:0}
+ #exportActions .primary{min-width:0;margin-left:0}
+ #exportActions i{width:15px;height:15px}
+ #annualText{font-size:.86rem}
+ #filmStatus{font-size:.795rem}
+ main.story #history{width:100%}
+ #storyTitle{width:100%;bottom:calc(var(--btm) + 73px + env(safe-area-inset-bottom))}
+ #storyTitle strong{font-size:1rem;max-width:100%}
+ #history{gap:5px}
+ #history .icon{width:29px}
+ #history #index{display:none}
+ #historyText{gap:7px}
+ #links .related:nth-child(n+3){display:none}
+ #links{margin-top:10px}
+ #links .smallinfo{display:none}
+}
+@media(max-width:370px){.account i:first-child{display:none}.tools .rule{display:none}#yearbook{width:30px}#exportActions i{display:none}}
+@media(max-height:560px) and (orientation:landscape){
+ #archive{width:90vw;padding:11px 20px}
+ .print{width:auto;height:52dvh;margin:0 auto}
+ #annualText{font-size:.8rem;margin:6px 0}
+ .archiveHead{margin-bottom:6px}
+ #filmStatus{font-size:.75rem}
+}
+
+.syncHelp{font-size:.79rem;color:var(--dim);line-height:1.6;margin:2px 0 8px}
+#profiles .profile bdi,.row>span:not(.n):not(.shine){min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#profiles .n,.row .n{flex:none}
+#history .historyText{gap:7px}
+#storyTitle{opacity:1}
+#storyTitle strong,#storyTitle span{text-overflow:ellipsis;overflow:hidden;white-space:nowrap;max-width:90vw}
+@media (max-width:740px){#storyTitle{max-width:90vw}}

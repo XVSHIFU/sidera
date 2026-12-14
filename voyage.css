@@ -1,0 +1,110 @@
+main{background:radial-gradient(ellipse at 50% 50%,#080c1b 0%,#030612 66%,#01020b)}
+#spirals{position:absolute;left:0;top:0;transform-origin:0 0;background:url(./spiral.webp) center center / 100% 100%;pointer-events:none;mix-blend-mode:screen;will-change:transform}
+#nebula{opacity:.32;mix-blend-mode:screen;transition:opacity .9s}
+.terrestrial #nebula{opacity:.74}
+#cosmos{mix-blend-mode:normal}
+#sky{cursor:grab}
+.shade{background:linear-gradient(180deg,#010413b0,transparent 16%,transparent 80%,#020614b0)}
+#hint small{display:block;color:#ffdcaa;font-size:.78rem;margin-top:5px}
+#settings a.credit{display:inline;color:var(--gold);white-space:nowrap}
+#settings p{font-size:.8rem;line-height:1.64}
+#settings{width:354px}
+#settings label{height:36px}
+#settings .tips{font-size:.78rem}
+#regions,#flight,#planetName{position:absolute;left:50%;transform:translateX(-50%);z-index:2;max-width:93vw}
+#regions{display:flex;width:max-content;align-items:center;top:calc(var(--top) + 63px + env(safe-area-inset-top));border-radius:24px;padding:4px;animation:appear .32s ease-out}
+#regions button{font-size:.88rem;color:var(--soft);padding:7px 15px;border-radius:18px;white-space:nowrap}
+#regions button[aria-pressed=true]{color:var(--gold);background:#ffdc9621}
+#regions button:hover{color:white}
+#flight{position:absolute;text-align:center;bottom:12%;width:min(310px,83vw);font-size:.84rem;text-shadow:0 0 8px #000;letter-spacing:.1em;color:#fde6ba}
+#flight strong{display:block;color:white;font:700 1.28rem/1.8 DM,var(--body);letter-spacing:.015em;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#flight .track{width:100%;height:1px;background:#e9edff38;margin:11px 0}
+#flight .track:before{display:block;content:'';height:1px;background:#ffe0a9;transform-origin:left;transform:scaleX(var(--progress,0));box-shadow:0 0 8px #ffcc67}
+#skipTrip{padding:6px 17px;margin:0 auto;color:#fff;background:#09102499;border-radius:20px;font-size:.8rem}
+#skipTrip i{width:14px}
+#detail{transition:opacity .27s,translate .27s}
+main.inFlight #detail,main.inFlight #names,main.inFlight #scope,main.inFlight footer{pointer-events:none;opacity:0;visibility:hidden}
+main.inFlight #detail{translate:12px 0}
+#planetName{pointer-events:none;user-select:none;text-align:center;letter-spacing:.13em;line-height:1.7;color:#ffe8b8;white-space:nowrap;font-size:.83rem;text-shadow:0 0 6px black,0 0 12px black}
+#planetName b{display:block;color:#fcfdff;max-width:35vw;letter-spacing:.01em;font-size:1.1rem;text-overflow:ellipsis;overflow:hidden}
+#starPlace{margin-top:19px;display:flex;gap:12px;align-items:center;border-top:1px solid var(--line);padding-top:15px;color:var(--soft);font-size:.825rem}
+#starPlace .symbol{flex:none;width:31px;height:31px;color:var(--accent)}
+#starPlace strong{color:#fff;font-size:.945rem;margin:0 0 4px;display:block;font-weight:500}
+#starPlace small{color:var(--dim);margin-left:6px;font:normal .74rem Mono,monospace}
+#links{margin-top:14px}
+@media(min-width:741px) and (min-height:700px){#links.own .related{display:flex}}
+#detail p{max-height:15dvh;margin-bottom:13px}
+#detail .stats{margin-bottom:12px}
+#detail .owner{margin-top:9px}
+#detail h2{margin-bottom:12px}
+.dock button{padding:0 clamp(13px,1.21vw,24px);gap:8px}
+#groups{white-space:nowrap}
+#scope{z-index:3}
+main.gazing #regions{display:none}
+@media(max-width:1200px){
+ .right{gap:5px}.right .icon{width:38px;height:38px}
+ .scale .icon{width:30px;height:30px}
+ #rose,#rose svg{width:35px;height:35px}
+ .dock button{padding:0 12px}
+}
+@media(max-width:1100px){.scale{display:none}.dock{gap:1px}.counts{gap:6px}.dock button{padding:0 11px}}
+@media(min-width:741px) and (max-width:960px){
+ #rose{display:none}.dock button{gap:5px;font-size:.89rem;padding:0 9px}.dock{height:52px;gap:1px}
+ .counts .summary{font-size:.785rem;gap:3px}.counts .summary .strong{font-size:.94rem}
+ .right .icon{width:33px;height:33px}
+ #detail,#catalog{width:41vw}
+}
+@media(max-width:740px){
+ .dock{width:min(calc(100vw - 28px),440px);gap:0;height:55px;padding:5px}
+ .dock button{padding:0;gap:4px;flex:1;font-size:.83rem;letter-spacing:0}
+ .dock .rule{margin:0 2px}
+ .dock button i{width:17px;height:17px}
+ #regions{top:calc(var(--top) + 48px + env(safe-area-inset-top))}
+ #regions button{font-size:.79rem;padding:6px 12px}
+ #planetName{font-size:.76rem}
+ #planetName b{max-width:78vw;font-size:1rem}
+ #starPlace{margin-top:10px;padding-top:10px;font-size:.77rem}
+ #starPlace strong{font-size:.85rem;margin-bottom:1px}
+ #starPlace small{font-size:.7rem}
+ #starPlace .symbol{width:23px;height:23px}
+ #detail .stats{margin-bottom:9px}
+ #detail p{max-height:8vh;font-size:.88rem;line-height:1.36}
+ #settings{max-width:calc(100vw - 28px)}
+ #detail{max-height:51dvh}
+ #links{margin-top:6px}
+ #detail .related{height:29px}
+ #detail #album{margin-top:9px}
+ #groups .summary{gap:4px}
+}
+@media(max-width:366px){.dock button{flex-direction:column;gap:1px;font-size:.71rem}.dock .rule{display:none}.dock button i{width:16px}}
+@media(max-height:690px){#planetName{display:none}#detail .stats{margin-bottom:9px}#starPlace{padding-top:8px;margin-top:9px}}
+@media(prefers-reduced-motion:reduce){#detail,#nebula{transition:none}}
+.flightControls{display:flex;align-items:center;justify-content:center;gap:10px}
+#skipTrip{margin:0}
+.flightControls .icon{width:35px;height:35px;border:1px solid #ffffff23;background:#0a132b99}
+.flightControls .icon svg{height:16px;width:16px}
+#flight{pointer-events:none}
+.flightControls button{pointer-events:auto}
+@media(max-width:740px) and (orientation:portrait){
+ #detail{padding-bottom:0;max-height:53dvh}
+ #detail:not([hidden]) #album{position:sticky;bottom:0;z-index:2;background:#0c1325e8;backdrop-filter:blur(14px);padding:4px 12px 6px;margin:9px -18px 0}
+ #detail #album[hidden]{height:10px;display:block!important;border-top:0}
+ #detail #album[hidden] button{display:none}
+ #detail #links:not([hidden]){margin-bottom:8px}
+}
+@media(max-width:740px) and (max-height:740px) and (orientation:portrait){
+ #detail{max-height:56dvh;padding:12px 14px 0}
+ #detail .hrow{margin-bottom:3px}
+ #detail #links{margin-top:3px}
+ #detail h2{font-size:1.21rem;margin-bottom:6px}
+ #detail .owner{margin:0 0 2px}
+ #detail p{margin:0 0 8px}
+ #detail #album{margin:5px -12px 0;padding:3px 12px}
+ #detail .stats{margin-bottom:6px}
+ #detail .smallinfo{font-size:.74rem;margin:0 0 6px}
+ #detail #starPlace{margin-top:8px;padding-top:7px}
+ #detail #starPlace strong{margin-bottom:0}
+ #detail #links{margin-bottom:0}
+ #detail #links button{height:29px}
+ .actions .icon,.primary{height:38px}
+}
