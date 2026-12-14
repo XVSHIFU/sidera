@@ -28,7 +28,7 @@
 ## 数据和隐私
 
 - 使用 GitHub 的[公开 Star 接口](https://docs.github.com/en/rest/activity/starring#list-repositories-starred-by-a-user)。不需要登录，也无需配置 Token。私有仓库和隐藏的收藏不会出现在星图中。公开版按主要语言分组。
-- 每页最多 100 个项目。打开「深入项目」时才会按需读取[项目 README](https://docs.github.com/en/rest/repos/contents#get-a-repository-readme)，提取部分段落并以纯文本显示。图片、徽章和代码块会被略去，原始文档以 GitHub 为准。
+- 每页最多 100 个项目。打开「深入项目」时优先从 GitHub 原文件服务读取默认分支上的 README.md。文件不在根目录或使用其他名称时，再通过 [README 接口](https://docs.github.com/en/rest/repos/contents#get-a-repository-readme)查找。摘录以纯文本显示。图片、徽章和代码块会被略去，原始文档以 GitHub 为准。
 - GitHub 对匿名请求有[每个来源 IP 每小时 60 次的基本限额](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#primary-rate-limit-for-unauthenticated-users)。如果只读到部分收藏，可以在额度恢复后点「继续加载」。在分页期间增删 Star 可能会影响顺序，完整刷新可以重新对齐。
 - 站点是静态页面。浏览器直接请求 GitHub，缓存星位和公开收藏到本机，30 分钟内优先使用缓存。README 摘录在当前标签页会话内最多缓存一小时。清除该站点的浏览器数据即可移除本地缓存。分享链接包含公开用户名和可选的仓库名。
 - 星位依据 5,044 颗恒星的星表数据，距离按对数压缩。超过星表容量的项目使用标明的合成星位。银河旋臂、行星外观和配对属于艺术创作。参见[星表来源与鸣谢](./stars.txt)和[字体授权](./fonts/licenses.txt)。

@@ -1,4 +1,4 @@
-// GitHub public REST only. No sign-in, client secret, proxy or token.
+// Public GitHub data only. No sign-in, client secret, proxy or token.
 const base='https://api.github.com/';
 const slug=/^[a-z0-9][a-z0-9-]*\/[\w.-]+$/i;
 export const validRepo=id=>slug.test(id)&&!['.','..'].includes(id.split('/')[1]);
@@ -63,7 +63,16 @@ export async function fetchStars(login,signal,progress=()=>{},resume=null){
 }
 export async function readReadme(id,signal){
   if(!validRepo(id))throw Error('仓库名无效。');
-  const response=await request('repos/'+id+'/readme','raw',signal);
+  // Most repositories publish README.md in the root of the default branch.
+  // Serve this static document directly. Resolve other names and paths via REST.
+  let response;
+  try{
+    response=await fetch('https://raw.githubusercontent.com/'+id+'/HEAD/README.md',{
+      credentials:'omit',referrerPolicy:'no-referrer',signal
+    });
+  }catch(error){if(signal.aborted)throw error}
+  if(response&&[403,429].includes(response.status))throw Error(limitMessage(response));
+  if(!response?.ok)response=await request('repos/'+id+'/readme','raw',signal);
   if(response.status===404)return null;
   // Read only the lead of long documents. Never load a remote script, image or embedded document.
   if(!response.body)return (await response.text()).slice(0,80000);

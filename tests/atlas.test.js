@@ -18,8 +18,8 @@ const next={Link:'<https://api.github.com/users/dev/starred?per_page=100&page=2>
 function server(t,handler){
   return t.mock.method(globalThis,'fetch',async(url,opts)=>{
     assert.equal(opts.credentials,'omit');
-    assert.equal('Authorization' in opts.headers,false);
-    assert.equal(new URL(url).hostname,'api.github.com');
+    assert.equal('Authorization' in (opts.headers||{}),false);
+    assert.ok(['api.github.com','raw.githubusercontent.com'].includes(new URL(url).hostname));
     return handler(url,opts);
   });
 }
@@ -49,7 +49,7 @@ test('Resume a partial collection after rate limiting and deduplicate items',asy
   assert.equal(request.mock.callCount(),3);assert.equal(resumed.rows.length,101);assert.equal(resumed.page,null);
 });
 test('Do not fetch README content on star import. Treat missing README separately',async t=>{
-  const mock=server(t,url=>url.endsWith('/readme')?new Response(null,{status:404}):ok([input(1)]));
+  const mock=server(t,url=>url.includes('/starred?')?ok([input(1)]):new Response(null,{status:404}));
   await fetchStars('dev',signal);assert.equal(mock.mock.callCount(),1);
   assert.equal(await readReadme('dev/pkg-1',signal),null)
 });
@@ -73,4 +73,18 @@ test('More projects than catalogue entries still have finite, distinct positions
   assert.equal(new Set(nodes.map(n=>n.astro.hip).filter(Boolean)).size,stars.length);
   assert.equal(nodes.filter(n=>!n.astro.hip).length,50);
   assert.equal(nodes[0].day,'2026-04-17')
+});
+
+test('Ordinary project documents need no REST requests',async t=>{
+  const mock=server(t,url=>{
+    assert.equal(url,'https://raw.githubusercontent.com/dev/pkg-1/HEAD/README.md');
+    return new Response('# Hello');
+  });
+  assert.equal(await readReadme('dev/pkg-1',signal),'# Hello');
+  assert.equal(mock.mock.callCount(),1)
+});
+test('Nonstandard README paths use GitHub’s preferred document',async t=>{
+  const mock=server(t,url=>url.endsWith('README.md')?new Response(null,{status:404}):new Response('# Source'));
+  assert.equal(await readReadme('dev/pkg-1',signal),'# Source');
+  assert.equal(mock.mock.callCount(),2);
 });
